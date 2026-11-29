@@ -26,6 +26,7 @@ helper に、次を読むだけで調べてもらいます。ブランチの切�
   - ファイルのない空のディレクトリも出ます。`.tmp/retro-log` と、その下だけを外します (`feature/retro-log/x` のようなブランチの下は外しません)。
   - どのブランチとも一致せず、ブランチ名の途中 (`chore/` など) でもないディレクトリは、いちばん上の 1 つだけを「対応するブランチなし」として出します。
   - `.tmp/` の直下と、ブランチ名の途中のディレクトリの直下にあるファイルは、「ファイル (報告のみ)」として出します。消す対象ではなく、ユーザーに報告します。
+  - コマンドは、シェルの位置の引数や、awk のフィールドの指定のように、ドルの記号に数字が続く書き方を使いません。関数は、変数を読む形にしています。スキルを引数つきで呼んだとき、そのような書き方が渡した引数の語に置き換わるためです。理由と観察は、`.claude/skills/emulator-check/SKILL.md` の `evidence_path` の説明にあります。このスキルを引数つきで呼んだとき、コードブロックの中の awk の書き方が置き換わって表示されたのを観察しました (Claude Code 2.1.332)。コードを足すときも、同じ書き方を書きません。
 
   ```bash
   main="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
@@ -34,10 +35,15 @@ helper に、次を読むだけで調べてもらいます。ブランチの切�
   merged="$(gh pr view "$pr" --json headRefName -q .headRefName)" || exit 1
   [ -n "$merged" ] || { echo "ブランチ名を取れませんでした。" >&2; exit 1; }
   local_branches="$(git for-each-ref --format='%(refname:lstrip=2)' refs/heads)"
-  gone_branches="$(git for-each-ref --format='%(refname:lstrip=2) %(upstream:track)' refs/heads | awk '$2 == "[gone]" { print $1 }')"
+  gone_branches="$(git for-each-ref --format='%(upstream:track) %(refname:lstrip=2)' refs/heads | sed -n 's/^\[gone\] //p')"
   remote_branches="$(git for-each-ref --format='%(refname:lstrip=3)' refs/remotes/origin | grep -vx HEAD)"
   all_branches="$(printf '%s\n%s\n%s\n' "$local_branches" "$remote_branches" "$merged")"
-  in_list() { printf '%s\n' "$2" | grep -Fxq -- "$1"; }
+  # 変数 p のパスが、各一覧のブランチ名と完全に一致するかを調べる関数 (引数を取らない)。
+  is_gone() { printf '%s\n' "$gone_branches" | grep -Fxq -- "$p"; }
+  is_local() { printf '%s\n' "$local_branches" | grep -Fxq -- "$p"; }
+  is_remote() { printf '%s\n' "$remote_branches" | grep -Fxq -- "$p"; }
+  # 変数 all_branches のブランチ名のどれかが、変数 prefix で始まるかを調べる関数。
+  has_branch_under() { local x; while IFS= read -r x; do case "$x" in "$prefix"*) return 0 ;; esac; done <<< "$all_branches"; return 1; }
   [ -d "$main/.tmp" ] || { echo ".tmp がありません。"; exit 0; }
   cd "$main/.tmp" || exit 1
   # .tmp 直下のファイルは、報告のみとして出す。
@@ -48,9 +54,9 @@ helper に、次を読むだけで調べてもらいます。ブランチの切�
     p="$d"; hit=""
     while :; do
       label=""
-      if in_list "$p" "$gone_branches"; then label="ローカル (リモートが消えた)"
-      elif in_list "$p" "$local_branches"; then label="ローカル"; fi
-      in_list "$p" "$remote_branches" && label="$label${label:+ と }リモート"
+      if is_gone; then label="ローカル (リモートが消えた)"
+      elif is_local; then label="ローカル"; fi
+      is_remote && label="$label${label:+ と }リモート"
       [ "$p" = "$merged" ] && label="$label${label:+ と }マージ済み PR"
       if [ -n "$label" ]; then hit="$p"; break; fi
       case "$p" in */*) p="${p%/*}" ;; *) break ;; esac
@@ -72,13 +78,15 @@ helper に、次を読むだけで調べてもらいます。ブランチの切�
       continue
     fi
     # ブランチ名の途中のディレクトリは、直下のファイルだけを出す。
-    if printf '%s\n' "$all_branches" | awk -v d="$d/" 'index($0, d) == 1 { f = 1 } END { exit !f }'; then
+    prefix="$d/"
+    if has_branch_under; then
       find "$d" -mindepth 1 -maxdepth 1 -type f | sed 's|^|ファイル (報告のみ): |'
       continue
     fi
     # 一致せず、途中でもないものは、いちばん上の 1 つだけを出す。
     parent="${d%/*}"
-    if [ "$parent" = "$d" ] || printf '%s\n' "$all_branches" | awk -v d="$parent/" 'index($0, d) == 1 { f = 1 } END { exit !f }'; then
+    prefix="$parent/"
+    if [ "$parent" = "$d" ] || has_branch_under; then
       echo "対応するブランチなし: $d"
     fi
   done
