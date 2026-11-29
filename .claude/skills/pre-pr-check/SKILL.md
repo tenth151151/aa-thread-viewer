@@ -22,6 +22,7 @@ git fetch origin main:main                 # ローカルの main を origin/mai
 git status --short                         # 未コミットの変更が無いこと。
 bash bin/check-fullwidth-parens.sh         # 全角の丸括弧が無いこと。
 bash bin/check-windows-script-encoding.sh  # .ps1 が BOM 付きの UTF-8 で、.bat が ASCII だけであること。
+bash bin/check-skill-arg-placeholders.sh   # スキルの本文に、引数つきで呼んだときに置き換わる書き方が無いこと。
 git branch --show-current
 git log --oneline origin/main..HEAD        # 確認の対象。
 git diff --name-only origin/main...HEAD    # 変更されたファイル。
@@ -36,6 +37,8 @@ git diff --name-only origin/main...HEAD    # 変更されたファイル。
 - `bin/check-fullwidth-parens.sh` が 2 以上で終わったときは、検査そのものが失敗しており、結果が分かりません。問題なしとは扱わず、先に進まずユーザーに伝えます。
 - `bin/check-windows-script-encoding.sh` が 1 で終わった (決まりに反するファイルが見つかった) ときは、`/code-review` より先に直します。`.ps1` を BOM 付きの UTF-8 で保存し直すことと、`.bat` から ASCII ではない文字を消すことは、挙動が変わる修正なので、手順 4 の線引きの「確認が必要」として、ユーザーに聞いてから直します。直すときは手順 5 と同じ流れ (worker → reviewer → helper のコミット) で行い、コミットしたあとにスクリプトをもう一度実行して、0 で終わることを確かめてから手順 2 に進みます。
 - `bin/check-windows-script-encoding.sh` が 2 以上で終わったときは、検査そのものが失敗しており、結果が分かりません。問題なしとは扱わず、先に進まずユーザーに伝えます。
+- `bin/check-skill-arg-placeholders.sh` が 1 で終わった (スキルの本文に、ドルの記号に数字や `ARGUMENTS` が続く書き方が見つかった) ときは、`/code-review` より先に直します。位置の引数を使わず変数を読む形に直すなど、スキルのコマンドの書き方を変える修正で、コマンドの動きが変わりうるので、手順 4 の線引きの「確認が必要」として、ユーザーに聞いてから直します。直すときは手順 5 と同じ流れ (worker → reviewer → helper のコミット) で行い、コミットしたあとにスクリプトをもう一度実行して、0 で終わることを確かめてから手順 2 に進みます。
+- `bin/check-skill-arg-placeholders.sh` が 2 以上で終わったときは、検査そのものが失敗しており、結果が分かりません。問題なしとは扱わず、先に進まずユーザーに伝えます。
 - 次に、差分に、コンテナで動かせないファイルがあるかを判断します。コンテナでは、Windows PowerShell でスクリプトを実行できず、コンテナの作り直しもできないため、確かめずに PR を出すおそれがあるためです。
 
   ```bash

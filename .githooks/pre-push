@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================
 # pre-push
-#   git push の前に、全角の丸括弧と Windows のスクリプトの文字コードを検査するフック。
+#   git push の前に、全角の丸括弧、Windows のスクリプトの文字コード、スキルの引数の置き換えを検査するフック。
 #   core.hooksPath を .githooks にすると動く
 #   (コンテナでは .devcontainer/bin/post-create.sh が設定する)。
 #
@@ -33,7 +33,7 @@ escape_hatch() {
 # 検査を飛ばして通す。引数は、飛ばす理由の最初の行。
 skip_checks() {
   log "警告: $1"
-  log "全角の丸括弧の検査 (check-fullwidth-parens.sh) と Windows のスクリプトの文字コードの検査 (check-windows-script-encoding.sh) を飛ばして、push を通します。"
+  log "全角の丸括弧の検査 (check-fullwidth-parens.sh) と Windows のスクリプトの文字コードの検査 (check-windows-script-encoding.sh) とスキルの引数の置き換えの検査 (check-skill-arg-placeholders.sh) を飛ばして、push を通します。"
   log "push するコミットと作業ツリーが一致しないので、検査しても、push するものを検査したことになりません。"
   log "main を対象にした PR では、CI が同じ検査をします。"
   exit 0
@@ -88,7 +88,7 @@ done
 # 検査のスクリプトは、push しているリポジトリの bin/ にあるものを使う。
 # この一覧は、.github/workflows/ci.yml の検査のステップとそろえる。
 failed=0
-for script in check-fullwidth-parens.sh check-windows-script-encoding.sh; do
+for script in check-fullwidth-parens.sh check-windows-script-encoding.sh check-skill-arg-placeholders.sh; do
   bash "$root/bin/$script"
   rc=$?
   if [[ "$rc" -eq 0 ]]; then
