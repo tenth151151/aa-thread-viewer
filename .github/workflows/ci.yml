@@ -64,10 +64,18 @@ jobs:
           echo "ANDROID_HOME=$sdk_root" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$sdk_root" >> "$GITHUB_ENV"
 
-      # 次の 3 つの検査を足したり外したりするときは、手元で同じ検査を並べている次の場所もそろえる。
+      # 検査のステップ (run: bash bin/<名前>.sh) を足したり外したりするときは、手元で同じ検査を並べている次の場所もそろえる。
       #   .githooks/pre-push、.devcontainer/bin/post-create.sh のフックの説明、
       #   .claude/rules/writing-style.md の pre-push のフックの説明、README.md の「CI と同じ確認」、
       #   .claude/skills/pre-pr-check/SKILL.md の手順 1、.claude/skills/tdd/SKILL.md
+      # 「Check script lists」のステップは、手元のフックなどに並べない。
+      # bin/check-script-lists.sh が、上の場所のうち .devcontainer/bin/post-create.sh のフックの説明を除く、次の場所の名前の並びを、
+      # このファイルの run: bash bin/<名前>.sh の行 (check-script-lists.sh を除く) と順番まで比べる。
+      #   .githooks/pre-push の 2 行、.claude/rules/writing-style.md の 1 行、README.md の「CI と同じ確認」のコードブロック、
+      #   .claude/skills/pre-pr-check/SKILL.md の手順 1 のコードブロック、.claude/skills/tdd/SKILL.md のコードブロックと 1 行。
+      # このファイルの、コメントでない行のうち bin/ のあとに英数字と _ と - だけの <名前> と .sh が続き、その直後が行末か、英数字と _ と - 以外の文字であるものを含む行は、
+      # run: bash bin/<名前>.sh だけの 1 行にする (複数行の run や、&& でつないだ行、引数つきの行にしない)。
+      # そうでない行があると、bin/check-script-lists.sh は終了コード 2 で止まる。
       # 全角の丸括弧 (U+FF08、U+FF09) が残っていないかを調べる。
       - name: Check fullwidth parentheses
         run: bash bin/check-fullwidth-parens.sh
@@ -79,6 +87,10 @@ jobs:
       # スキルの本文に、引数つきで呼んだときに置き換わる書き方 (ドルの記号に数字や ARGUMENTS が続くもの) がないかを調べる。
       - name: Check skill argument placeholders
         run: bash bin/check-skill-arg-placeholders.sh
+
+      # bin/ の検査のスクリプトを名前で並べた場所が、このファイルの run の行とそろっているかを調べる (上のコメントの場所)。
+      - name: Check script lists
+        run: bash bin/check-script-lists.sh
 
       # wrapper の jar の検証 (validate-wrappers) は、既定で有効である。
       - name: Set up Gradle
