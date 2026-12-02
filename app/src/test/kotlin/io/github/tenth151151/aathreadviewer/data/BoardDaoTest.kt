@@ -1,13 +1,11 @@
 package io.github.tenth151151.aathreadviewer.data
 
 import androidx.room3.Room
-import androidx.sqlite.SQLiteException
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -78,15 +76,14 @@ class BoardDaoTest {
         }
 
     @Test
-    fun `同じURLの板を足すと失敗し、一覧は変わらない`() =
+    fun `同じURLの板を足しても、何もせず、足せなかったことを戻り値で返し、一覧は変わらない`() =
         runTest {
             val first = BoardEntity("https://example.com/a/", "A", BoardType.ZeroChannelPlus)
             val firstId = dao.insert(first)
 
-            val result = runCatching { dao.insert(BoardEntity(first.url, "別の名前", BoardType.ZeroChannelPlus)) }
+            val result = dao.insert(BoardEntity(first.url, "別の名前", BoardType.ZeroChannelPlus))
 
-            assertTrue(result.exceptionOrNull() is SQLiteException)
-
+            assertEquals(-1L, result)
             assertEquals(listOf(first.copy(id = firstId)), dao.observeAll().first())
         }
 }
