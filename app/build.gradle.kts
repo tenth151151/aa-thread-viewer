@@ -9,6 +9,7 @@ plugins {
     alias(libs.plugins.kover)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
+    alias(libs.plugins.room3)
 }
 
 // JDK と Android SDK のバージョンは、リポジトリのルートの versions.properties が唯一の正である。
@@ -91,7 +92,19 @@ kotlin {
         // 使っていない変数、いらない可視性の修飾子などの追加の検査も有効にする。
         // Kotlin の新しい版で検査が増えることがあり、コードを変えていなくても、Kotlin を上げる PR で CI が落ちることがある。これも意図した動きである。
         extraWarnings = true
+
+        // Room が生成するコード (KSP) には、いらない可視性の修飾子と、val にできる var があり、extraWarnings の検査に当たる。生成コードは直せないので、この 2 つの検査を無効にする。
+        // 手で書いたコードでも、この 2 つの検査は働かない。
+        freeCompilerArgs.addAll(
+            "-Xwarning-level=REDUNDANT_VISIBILITY_MODIFIER:disabled",
+            "-Xwarning-level=CAN_BE_VAL:disabled",
+        )
     }
+}
+
+// Room のスキーマ (JSON) の出力先。マイグレーションの検証に使うので、git に入れる。
+room3 {
+    schemaDirectory("$projectDir/schemas")
 }
 
 ksp {
@@ -156,8 +169,12 @@ dependencies {
     implementation(libs.hilt.android)
     implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
     ksp(libs.hilt.compiler)
+    implementation(libs.androidx.room3.runtime)
+    ksp(libs.androidx.room3.compiler)
+    implementation(libs.androidx.sqlite.bundled)
 
     testImplementation(libs.junit)
+    testImplementation(libs.androidx.sqlite.bundled.jvm)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.kotlinx.serialization.json)
 }
