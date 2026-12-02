@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!--
         今は保存するデータがないため、allowBackup="false" にしてバックアップを無効にしている。
         あとで true にしても安全なように、Android 11 以前 (fullBackupContent) と 12 以降 (dataExtractionRules) の両方のルールで、全てを対象外にしている。

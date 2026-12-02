@@ -172,11 +172,13 @@ dependencies {
     implementation(libs.androidx.room3.runtime)
     ksp(libs.androidx.room3.compiler)
     implementation(libs.androidx.sqlite.bundled)
+    implementation(libs.okhttp)
 
     testImplementation(libs.junit)
     testImplementation(libs.androidx.sqlite.bundled.jvm)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.kotlinx.serialization.json)
+    testImplementation(libs.mockwebserver3)
 }
 
 // ビルド用の constraints を当てるライブラリ ("group:name:version")。一覧は root の build.gradle.kts の buildscript にだけあり、extra から読む (root の configuration は解決しない)。

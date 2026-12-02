@@ -12,6 +12,8 @@ import io.github.tenth151151.aathreadviewer.data.BoardType
 import io.github.tenth151151.aathreadviewer.data.ContentResolverDatSource
 import io.github.tenth151151.aathreadviewer.data.DatSource
 import io.github.tenth151151.aathreadviewer.data.DefaultThreadRepository
+import io.github.tenth151151.aathreadviewer.data.HttpSource
+import io.github.tenth151151.aathreadviewer.data.OkHttpSource
 import io.github.tenth151151.aathreadviewer.data.ThreadRepository
 
 @Module
@@ -22,6 +24,9 @@ abstract class DataModule {
 
     @Binds
     abstract fun bindsDatSource(datSource: ContentResolverDatSource): DatSource
+
+    @Binds
+    abstract fun bindsHttpSource(httpSource: OkHttpSource): HttpSource
 
     companion object {
         @Provides

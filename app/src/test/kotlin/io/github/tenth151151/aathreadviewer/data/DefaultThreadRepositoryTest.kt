@@ -2,7 +2,6 @@ package io.github.tenth151151.aathreadviewer.data
 
 import io.github.tenth151151.aathreadviewer.dat.DatParser
 import io.github.tenth151151.aathreadviewer.dat.Post
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -18,7 +17,6 @@ import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.StringReader
-import kotlin.coroutines.CoroutineContext
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DefaultThreadRepositoryTest {
@@ -26,24 +24,6 @@ class DefaultThreadRepositoryTest {
     private fun bytes(vararg values: Int): ByteArray = ByteArray(values.size) { values[it].toByte() }
 
     private val ascii = { text: String -> text.toByteArray(Charsets.US_ASCII) }
-
-    /** 渡された仕事を溜め、[runAll] を呼ぶまで実行しないディスパッチャー。 */
-    private class ManualDispatcher : CoroutineDispatcher() {
-        private val tasks = ArrayDeque<Runnable>()
-
-        override fun dispatch(
-            context: CoroutineContext,
-            block: Runnable,
-        ) {
-            tasks.addLast(block)
-        }
-
-        fun runAll() {
-            while (tasks.isNotEmpty()) {
-                tasks.removeFirst().run()
-            }
-        }
-    }
 
     private fun TestScope.repository(datSource: DatSource) =
         DefaultThreadRepository(
