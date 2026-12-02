@@ -18,12 +18,20 @@
 - 警告をエラーにする設定 (Kotlin のコンパイラと Android Lint) は、緩めません。警告を抑える書き方も、設定を緩めるのと同じに扱い、使いません。警告は、コードを直して消します。
   - 抑える書き方の例は、Kotlin の `@Suppress(...)`、`@file:Suppress(...)`、`freeCompilerArgs`、lint の `@SuppressLint`、`tools:ignore`、`lint.xml`、baseline、コードの警告を消すための `disable` への追加です。
   - `app/build.gradle.kts` に既にある lint の `disable` は、外部の状況で結果が変わる検査 (依存や AGP の版の検査) を、Dependabot に任せるために無効にしたものです。コードの警告を消す目的ではないので、この決まりの対象外です。ほかの検査を `disable` に足すときも、相談します。
+  - `app/build.gradle.kts` の Kotlin のコンパイラの `freeCompilerArgs` に既にある `-Xwarning-level=REDUNDANT_VISIBILITY_MODIFIER:disabled` と `-Xwarning-level=CAN_BE_VAL:disabled` は、Room が生成した Kotlin のコード (`*_Impl.kt`) が出す 2 つの警告で、`allWarningsAsErrors` と `extraWarnings` によりビルドが落ちるのを避けるためのものです。この決まりの対象外です。
+    - 生成したファイルだけを対象から外す方法は、資料にも試した範囲にも見つかりませんでした。この 2 つの検査は、モジュール全体で、手で書いたコードにも効かなくなります。
+    - `-Xwarning-level` は、Kotlin の資料で Experimental とされています。
+    - Room を別の Gradle モジュールに分け、無効をそのモジュールだけに効かせる案は、試していません。
+    - 手で書いたコードでは、この 2 つの検査の警告は出ないので、reviewer が、余分な可視性の修飾子と、`val` にできる `var` を、目で確かめます。
+  - `app/lint.xml` に既にある `RestrictedApi` の `<ignore path="**/build/generated/ksp/**" />` は、Room が生成したコードが Room の内部の API を呼び、`checkGeneratedSources = true` の lint で `RestrictedApi` が出るのを避けるためのものです。この決まりの対象外です。`**/build/generated/ksp/**` のようなワイルドカードの意味は、lint の資料では確かめていません (資料の `lint.xml` の例は個別のファイルの指定だけです)。効くことは、実行で確かめました。除外のある使い捨てのコピーで、手で書いたコードの `RestrictedApi` は報告され、KSP の生成物の `RestrictedApi` は報告されずに `check` が通りました (Room 3.0.3、AGP 9.5.3)。
+  - Kotlin や Room の版を上げて、Room が生成したコードに別の警告が出たときは、無効にする診断や、外す検査を足す前に、ユーザーに相談します (worker は supervisor に伝えます)。
   - 抑える必要があると思ったときは、作業を止めて、ユーザーに相談します (worker は supervisor に伝えます)。
   - この決まりは、テストを書かない変更 (Dependabot の PR で落ちた CI を直すときなど) や、ドキュメント、設定の変更にも当てはまります。
 - カバレッジの基準値 (`app/build.gradle.kts` の `kover` の `minBound`) は、下げません。測る対象からの除外 (`annotatedBy`、`inheritedFrom`、`classes` など) も、`check` を通すために足しません。カバレッジが足りないときは、テストを足します。
   - `app/build.gradle.kts` に既にある除外 (`@Composable` の関数、Activity と Application とその親のクラス、`*ComposableSingletons*`、Hilt と Dagger が生成したクラス) は、測れないものを外す前提です。Composable と Activity と Application は計装テストを使わないため、Hilt と Dagger の生成クラスは、単体テストが Hilt を使わないため、測れません。この決まりの対象外です。
   - Activity や Application の親をライブラリのクラス (例: `AppCompatActivity`) に変えたときに、そのクラスを `inheritedFrom` に足すのは、今の方針 (Activity と Application を外す) を保つための追加なので、相談せずに足してかまいません。Kover は、ライブラリのクラスの継承をたどれないためです。
   - Kover や AGP などの版を上げて、Hilt と Dagger の生成クラスが Kover の報告に出てきたときに、それを外す `classes` のパターン (例: `*_HiltComponents_*`) を足すのは、今の方針 (Hilt と Dagger の生成クラスを外す) を保つための追加なので、相談せずに足してかまいません。ただし、足すパターンが手で書いたクラス (`app/src/main/kotlin/` の下のクラス) に当たらないことを、足す前に確かめます。当たるときは、相談します。
+  - Room の生成クラス (`BoardDao_Impl` など) は、今の Kover の除外のパターンに当たらず、Kover の報告 (`report.xml`) に出ていて、測る対象に入っています。今は基準値を割っていません。除外が要るときは、下の決まりのとおり、ユーザーに相談します。
   - それ以外の除外を足す必要があるときや、基準値を変えたいときは、作業を止めて、ユーザーに相談します (worker は supervisor に伝えます)。
   - この決まりは、テストを書かない変更にも当てはまります。
 - 実行して確認していないテストや実装は、確認済みとして報告しません。実行できなかったときは、そう明記します。

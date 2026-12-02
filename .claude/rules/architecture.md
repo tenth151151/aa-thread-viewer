@@ -95,6 +95,7 @@ UI 層とデータ層の 2 層で作ります。
 - `DispatchersModule` で渡すディスパッチャーは、ブロッキングの I/O をするなら `Dispatchers.IO`、CPU の処理だけなら `Dispatchers.Default`、両方を 1 つの流れでするなら `Dispatchers.IO` にします。この使い分けは、公式のページがはっきり書いているものではなく、公式の例に合わせた本プロジェクトの決まりです。
 - データ源と、それを使う Repository が、どちらもブロッキングの処理を含むときは、両方が自分で切り替えます (`ContentResolverDatSource` と `DefaultThreadRepository`)。両方に、同じ `@Dispatcher(AatvDispatchers.IO)` の `Dispatchers.IO` を渡します。解析は、データ源の `read` に渡すブロックの中で動き、データ源のディスパッチャーで動くので、Repository に別のディスパッチャーを渡しても、解析のスレッドは変わらないためです。Repository の切り替えは、データ源の実装が切り替えるかどうかに頼らず、自分の関数を main-safe にするためのものです。二重の `withContext` は、この決まりどおりです。
 - ViewModel は対象外です。`viewModelScope` は Main に決まっているので、ディスパッチャーを注入しません。テストでは `Dispatchers.setMain` で差し替えます (`/tdd` スキルの「ViewModel のテスト」の節)。
+- 例外は、Room の DAO を使う `RoomBoardStore` だけです。ほかのクラスには広げません。Room の DAO は、データベースの `setQueryCoroutineContext` に渡したディスパッチャーで動くので (`DatabaseModule`)、DAO を使う `RoomBoardStore` は自分で切り替えません。Room の DAO が main-safe だと明記した公式の文は、見つかっていません。この `setQueryCoroutineContext` の配線を確かめる JVM のテストも、今はありません。
 - JVM でテストするクラスは、渡したディスパッチャーで処理が動くことを、テストで確かめます。書き方は、`/tdd` スキルの「ディスパッチャーを受け取るクラスのテスト」の節にあります。
 
 ## DI
@@ -106,6 +107,11 @@ Hilt を使い、コンストラクタ注入を守ります。
 - Repository とデータ源は、interface と、`@Inject constructor` の実装にします。Module の `@Binds` で、interface に実装を結び付けます。
 - 自分で持っていないクラス (Android の framework のクラスや外部のライブラリのクラス。`ContentResolver`) は、コンストラクタに `@Inject` を付けられないので、Module の `@Provides` で渡します。公式のページは、外部のライブラリのクラス (Retrofit、OkHttpClient、Room のデータベースなど) は自分で持っていないので、コンストラクタ注入ができず、Hilt の Module の `@Provides` を付けた関数で渡せるとしています。
 - enum の値のように、`@Inject constructor` で作れない値 (`BoardType`) も、Module の `@Provides` で渡します。
+- Room のデータベース (`BoardDatabase`) は、アプリで 1 つにし、`di/DatabaseModule` の `@Singleton` の `@Provides` で渡します。公式の Room のページが、アプリが単一のプロセスで動くときは、シングルトンのパターンでデータベースのインスタンスを作るよう勧めているためです。今のアプリは単一のプロセスです (`AndroidManifest.xml` に `android:process` の指定がありません)。
+  - ドライバーは `BundledSQLiteDriver` を `setDriver` で渡します。Room 3 では、データベースを作るのにドライバーの指定が必須です。
+  - 問い合わせを動かすディスパッチャーは、注入した `@Dispatcher(AatvDispatchers.IO)` を `setQueryCoroutineContext` で渡します。
+- `OkHttpClient` は、アプリで 1 つにし、`di/NetworkModule` の `@Singleton` の `@Provides` で渡します。接続のプールとスレッドのプールをクライアントごとに持つので、使い回します。https から http への転送を追うと、暗号化されない通信に落ちるので、スキームをまたぐ転送は追いません (`followSslRedirects(false)`)。呼び出し全体のタイムアウトは 30 秒にします (`callTimeout`)。OkHttp 5.5.1 の `callTimeoutMillis` の KDoc は、既定では呼び出し全体のタイムアウトがなく、呼び出しの中の接続、書き込み、読み込みにはある (既定は各 10 秒) としています。本文を少しずつ返すサーバーだと、読み込みの上限の大きさまで終わらないおそれがあるためです (この挙動は確かめていません)。
+- 板のデータのディレクトリ (`filesDir/boards`) は、qualifier `@BoardsDirectory` を付けた `File` で、`DataModule` の `@Provides` から渡します。データ源が `Context` に頼らず、JVM のテストで本物のファイルを書けるようにするためです。
 - Hilt の Module は、`di/` に置きます。`@InstallIn(SingletonComponent::class)` を付けます。
 - 同じ型の束縛が複数あるときは、qualifier で区別します (ディスパッチャーは、「層」の節の「スレッドの切り替え」のとおり `@Dispatcher(AatvDispatchers.IO)` です)。`Context` が要るときは、`@ApplicationContext` で受け取ります。
 - ディスパッチャーの受け取り方は、「層」の節の「スレッドの切り替え」に従います。
@@ -117,13 +123,13 @@ Hilt を使い、コンストラクタ注入を守ります。
 
 ### Hilt の注意
 
-使っている版は、Hilt 2.60.1、KSP 2.3.14、androidx.hilt 1.4.0 です。AGP 9.5.1 と Kotlin 2.4.21 (どちらも `gradle/libs.versions.toml`)、JDK 25 (`versions.properties`) で、`./gradlew check assembleDebug` が通ることを確かめています。次は、版を上げたり、足したりするときの注意です。
+使っている版は、Hilt 2.60.1、KSP 2.3.14、androidx.hilt 1.4.0 です。AGP 9.5.3 と Kotlin 2.4.21 (どちらも `gradle/libs.versions.toml`)、JDK 25 (`versions.properties`) で、`./gradlew check assembleDebug` が通ることを確かめています。次は、版を上げたり、足したりするときの注意です。
 
 - 生成コードの警告:
-  - 確かめた事実: 上の版では、KSP が生成したものは `.java` のファイルだけでした。lint の `checkGeneratedSources` を有効にしたまま、警告は出ませんでした。
+  - 確かめた事実: 上の版では、Hilt と Dagger が生成したものは `.java` のファイルだけでした (`app/build/generated/ksp/` の下を見ました)。lint の `checkGeneratedSources` を有効にしたまま、Hilt と Dagger の生成物から、lint の警告は出ていません。Java のコンパイラの警告が出ていないかは、確かめていません。Room の生成物は Kotlin で、警告が出ます。「Room の注意」の節を見ます。
   - 警告を厳しく扱う設定 (`app/build.gradle.kts` の Kotlin のコンパイラの `allWarningsAsErrors` と `extraWarnings`、lint の `checkGeneratedSources` と `checkTestSources`) は、版を上げたあとに、生成コードの警告でビルドが落ちることがあります。Java のコンパイラの警告は、エラーにしていません (`JavaCompile` の `-Werror` がありません)。
   - KSP 自身の `allWarningsAsErrors` (KSP の既定は false) を、`app/build.gradle.kts` の `ksp` で有効にしています。KSP の警告が出たことがないので、この設定で実際にエラーになるところは確かめていません。
-  - 直せない警告があるときは、どれを外すか (生成コードを対象から外す、検査を無効にするなど) を、ユーザーに相談します。
+  - Hilt の生成コードに直せない警告が出たときは、どれを外すか (生成コードを対象から外す、検査を無効にするなど) を、ユーザーに相談します。Room の生成コードの警告は、`.claude/rules/tdd.md` の「運用」の節の例外と、そこでの相談の決まりに従います。
 - 生成クラスのカバレッジ: Hilt と Dagger が生成したクラスは、Kover の測る対象から外しています (`.claude/rules/tdd.md` の「運用」の節)。手で書いた Module (`di/`) は測る対象に残します。
   - Dagger のコンポーネント (`DaggerAatvApplication_HiltComponents_SingletonC`) は、今の Kover の除外のパターンのどれにも当たりません。それでも、今の Kover の報告 (`report.xml`) には出ていません (Hilt 2.60.1、Kover 0.9.11 で確かめました)。報告に出ない理由は、確かめていません。
   - Kover や AGP などの版を上げて報告に出てきたときは、生成クラスの除外として、`classes` のパターン (例: `*_HiltComponents_*`) を足します。足してよい条件は、`.claude/rules/tdd.md` の「運用」の節のとおりです。
@@ -133,13 +139,23 @@ Hilt を使い、コンストラクタ注入を守ります。
 - 渡し忘れ: ディスパッチャー (`@Dispatcher(AatvDispatchers.IO)` など) の渡し忘れは、Dagger のコンパイル時の検査で見つかります。ほかの束縛の渡し忘れは確かめていません。使い捨てのコピーで `DispatchersModule` の `@Provides` を外すと、`./gradlew assembleDebug` が `hiltJavaCompileDebug` で `[Dagger/MissingBinding]` のエラー (`cannot be provided without an @Provides-annotated method`) になりました (Hilt 2.60.1)。
 - WorkManager を使うときは、Worker に依存を注入するための追加の設定が要ります。公式の Hilt と Jetpack のページ (出典の節) では、`androidx.hilt:hilt-work` と、追加の注釈プロセッサ (`androidx.hilt:hilt-compiler`) を足し、Worker に `@HiltWorker` を付け、`Application` で WorkManager の設定に `HiltWorkerFactory` を渡し、マニフェストから WorkManager の既定の初期化を外すとしています。この `androidx.hilt:hilt-compiler` は、`com.google.dagger:hilt-compiler` とは別のライブラリなので、カタログの別名も分けます。版と書き方は、足すときに公式のページで確かめます。
 
+### Room の注意
+
+使っている版は、Room 3.0.3 (`androidx.room3`)、`androidx.sqlite` 2.7.1 です。AGP 9.5.3、Kotlin 2.4.21、KSP 2.3.14 (どれも `gradle/libs.versions.toml`)、JDK 25 (`versions.properties`) で、`./gradlew check assembleDebug` が通ることを確かめています。次は、版を上げたり、足したりするときの注意です。
+
+- 生成コードの警告: Room 3 は Kotlin のコードだけを生成するので、その警告が Kotlin のコンパイラの `allWarningsAsErrors` と `extraWarnings` に当たります。2 つの警告 (`REDUNDANT_VISIBILITY_MODIFIER` と `CAN_BE_VAL`) を `-Xwarning-level` で無効にし、lint の `RestrictedApi` は `app/lint.xml` で KSP の生成物だけ外しています。範囲と、ほかの警告が出たときの扱いは、`.claude/rules/tdd.md` の「運用」の節を見ます。
+- DAO のテスト: `testImplementation` の `androidx.sqlite:sqlite-bundled-jvm` と、`Context` を使わない `Room.inMemoryDatabaseBuilder<T>()` に `setDriver(BundledSQLiteDriver())` を渡して、JVM で動かします。`sqlite-bundled` のままだと、Android 向けのものが選ばれ、`UnsatisfiedLinkError` になりました。`sqlite-bundled-jvm` を使う形が公式のページに書かれているかは、確かめていません。
+- enum の保存: `BoardType` などの enum は、Room に定数の名前の文字列で保存されます (`TypeConverter` はなく、スキーマの JSON で `type` 列は `TEXT` です)。保存した値が読めなくなるので、定数の名前を変えません。
+- `.github/dependabot.yml` の `room` グループに、Room 3 のライブラリ、Room の Gradle プラグイン、`androidx.sqlite` のライブラリをまとめています。生成コードの警告で CI が落ちたときに、ほかの更新と切り分けやすくするためです。
+- Room の生成クラスのカバレッジは、`.claude/rules/tdd.md` の「運用」の節を見ます。
+
 ## パッケージ
 
 機能ごとに分け、共通の `data/` を置きます (architecture-samples と同じ形)。`:app` の 1 モジュールのまま、パッケージで分けます。
 
 - 機能のパッケージに、Screen、ViewModel、UiState と、画面のキー (`HomeKey` など。Navigation 3 の `NavKey`) をまとめます。
-- Repository とデータ源は、`data/` に置きます。dat を取得したり保存したりするデータ源と Repository も `data/` に置き、`dat/` の解析を使います。
-- `dat/` には、dat 形式の解析 (`Reader` から読んで `Post` などを作る、取得や保存をしないコード) だけを置きます。
+- Repository とデータ源は、`data/` に置きます。掲示板のファイル (dat、`SETTING.TXT`、`subject.txt`) を取得したり保存したりするデータ源と Repository も `data/` に置き、`dat/` の解析を使います。
+- `dat/` には、掲示板のファイル (dat、`SETTING.TXT`、`subject.txt`) の解析 (`Reader` から読んで `Post` などを作る、取得や保存をしないコード) だけを置きます。
 - `dat/` と `ui/theme/` は、共通として今の場所に置きます。
 - `MainActivity` と、`NavDisplay` を出す `AatvNavDisplay`、`AatvApplication` は、ルートのパッケージに置きます。
 - Hilt の Module と、qualifier (`@Dispatcher`) は、`di/` に置きます。
@@ -152,10 +168,19 @@ io/github/tenth151151/aathreadviewer/
 ├── AatvNavDisplay.kt       (NavDisplay と、画面のキーごとの画面の対応)
 ├── AatvApplication.kt      (@HiltAndroidApp を付けた Application)
 ├── di/                     (Hilt の Module と qualifier)
-│   ├── DataModule.kt       (Repository とデータ源の @Binds、ContentResolver と BoardType の @Provides)
+│   ├── DataModule.kt       (Repository とデータ源の @Binds、ContentResolver、BoardType、@BoardsDirectory の File の @Provides)
+│   ├── DatabaseModule.kt   (Room のデータベースと DAO の @Provides)
+│   ├── NetworkModule.kt    (OkHttpClient の @Provides)
 │   ├── DispatchersModule.kt (ディスパッチャーの @Provides)
-│   └── Dispatcher.kt       (ディスパッチャーを選ぶ qualifier と、その種類の enum)
-├── dat/                    (dat 形式の解析。Reader から読み、取得や保存はしない)
+│   ├── Dispatcher.kt       (ディスパッチャーを選ぶ qualifier と、その種類の enum)
+│   └── BoardsDirectory.kt  (板のデータのディレクトリを選ぶ qualifier)
+├── dat/                    (掲示板のファイルの解析。Reader から読み、取得や保存はしない)
+│   ├── DatParser.kt
+│   ├── DatThread.kt
+│   ├── LineTooLongException.kt
+│   ├── Post.kt
+│   ├── SettingParser.kt    (SETTING.TXT の解析)
+│   └── SettingTxt.kt       (SETTING.TXT の解析結果)
 ├── ui/theme/               (共通のテーマ)
 ├── data/
 │   ├── ThreadRepository.kt (interface)
@@ -165,7 +190,21 @@ io/github/tenth151151/aathreadviewer/
 │   ├── LoadedThread.kt     (Repository が返す、読み込んだスレッド)
 │   ├── LimitedInputStream.kt (読んだバイト数が上限を超えたら例外を投げるストリーム)
 │   ├── ThreadLoadException.kt (読めなかった原因と、上限を超えたときの例外)
-│   └── BoardType.kt
+│   ├── BoardType.kt
+│   ├── Board.kt            (一覧に出す板)
+│   ├── BoardUrl.kt         (利用者が入れた板の URL をそろえたもの)
+│   ├── BoardRepository.kt  (interface)
+│   ├── DefaultBoardRepository.kt
+│   ├── BoardStore.kt       (interface。板の一覧を保存するデータ源)
+│   ├── RoomBoardStore.kt
+│   ├── BoardEntity.kt      (Room の Entity)
+│   ├── BoardDao.kt         (Room の DAO)
+│   ├── BoardDatabase.kt    (Room のデータベース)
+│   ├── BoardFileStore.kt   (interface。板ごとのファイルを保存するデータ源)
+│   ├── FileBoardFileStore.kt
+│   ├── HttpSource.kt       (interface。HTTP で取ったファイルのストリームをブロックに渡す)
+│   ├── OkHttpSource.kt
+│   └── HttpStatusException.kt (ステータスが 2xx ではなかった応答)
 ├── home/                   (ViewModel を持たない)
 │   ├── HomeKey.kt
 │   └── HomeScreen.kt
@@ -183,6 +222,12 @@ Fake を使います。
 
 - Fake に差し替えられるよう、ViewModel は Repository の interface に依存します。
 - `FakeXxxRepository` を、テスト用のソースセット (`app/src/test/kotlin/`) に置き、ViewModel のコンストラクタに渡します。Fake の名前は、Repository の interface の名前の前に `Fake` を付けます (`ThreadRepository` なら `FakeThreadRepository`)。
+- Repository のテストでは、データ源の Fake を、Repository のコンストラクタに渡します。名前は同じく interface の名前の前に `Fake` を付けます (`FakeDatSource`、`FakeHttpSource`、`FakeBoardStore`、`FakeBoardFileStore`)。
+- データ源の実装は、Fake ではなく、本物に近い相手で確かめます。
+  - `OkHttpSource` は、`HttpSource` の Fake を作らず、`MockWebServer` (`mockwebserver3`) を相手に、本物の OkHttp で確かめます。`NetworkModule` のクライアントの、転送を追わない設定も、同じ `MockWebServer` で確かめます。呼び出し全体のタイムアウトは、設定の値と、本文をゆっくり返す応答で全体のタイムアウトに掛かることを確かめます。
+  - `FileBoardFileStore` は、JUnit の `TemporaryFolder` に本物のファイルを書いて確かめます。
+  - `BoardDao` と `RoomBoardStore` は、メモリ上の本物の Room のデータベースで確かめます (「Room の注意」の節)。
+  - `MockWebServer` は、HTTP の実物に近い相手で、モックのライブラリ (下の項目) とは別のものとして使います。
 - ViewModel のテストは、コルーチンのテスト用のライブラリ (`kotlinx-coroutines-test`) を使います。書き方は、`/tdd` スキル (`.claude/skills/tdd/SKILL.md`) の「ViewModel のテスト」の節にあります。
 - モックのライブラリは、使いません。Fake では書きにくいと分かったときだけ、ユーザーに相談します。
 - `StateFlow` は、`value` で検証できる形にします。`stateIn(…, SharingStarted.WhileSubscribed(…), …)` で作った `StateFlow` は、集める側がいないと `value` が初期値のままになります。その場合の空の collector の用意の仕方は、`/tdd` スキルの「ViewModel のテスト」の節にあります (出典は「出典」の節の Flow のテストのページ)。
@@ -211,5 +256,15 @@ Fake を使います。
 - Now in Android の NiaDispatchers (enum を引数に取る @Dispatcher の qualifier): https://github.com/android/nowinandroid/blob/main/core/common/src/main/kotlin/com/google/samples/apps/nowinandroid/core/common/network/NiaDispatchers.kt
 - Navigation 3 のレシピ (画面ごとの ViewModel のスコープと、assisted injection と creationCallback で画面のキーを ViewModel に渡す書き方): https://developer.android.com/guide/navigation/navigation-3/recipes/passingarguments
 - Dagger 2.60 のリリースノート: https://github.com/google/dagger/releases/tag/dagger-2.60
+- Room のページ (データベースのインスタンスはアプリで 1 つ): https://developer.android.com/training/data-storage/room
+- Room のテストのページ: https://developer.android.com/training/data-storage/room/testing-db
+- Room 3 のリリースノート: https://developer.android.com/jetpack/androidx/releases/room3
+- KMP の SQLite のページ (`BundledSQLiteDriver`): https://developer.android.com/kotlin/multiplatform/sqlite
+- Room 3 の `RoomDatabase.Builder` のリファレンス: https://developer.android.com/reference/kotlin/androidx/room3/RoomDatabase.Builder
+- Kotlin 2.2.0 の新機能 (`-Xwarning-level`): https://kotlinlang.org/docs/whatsnew22.html
+- Kotlin 2.1.0 の新機能 (extra checks): https://kotlinlang.org/docs/whatsnew21.html
+- KSP の概要: https://kotlinlang.org/docs/ksp-overview.html
+- lint の設定 (`lint.xml`): https://developer.android.com/studio/write/lint
+- OkHttp 5.5.1 の `OkHttpClient` (共有): https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/OkHttpClient.kt
 
-Hilt、KSP、androidx.hilt の版と、ビルドの結果は、このリポジトリで確かめたものです (「Hilt の注意」の節)。公式のページに書いてあることではありません。
+Hilt、KSP、androidx.hilt、Room の版と、ビルドの結果は、このリポジトリで確かめたものです (「Hilt の注意」と「Room の注意」の節)。公式のページに書いてあることではありません。

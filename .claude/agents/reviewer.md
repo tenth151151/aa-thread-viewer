@@ -27,7 +27,8 @@ tools: Read, Grep, Glob, Bash
   - 同じ決まりを、同じファイルの中や、別のファイル (たとえば `.claude/rules/` の 2 つのファイル) に、二重に書いていないか。別のファイルは、変えた文の決まりの語や条件、扱うもの (検査の名前など) で、Grep ツールか `git grep --untracked` を使って探し、同じ条件を書いた文を見つけます。`git grep` は、既定では追跡されたファイルしか探さず、コミットの前には差分で足した未追跡のファイルを見落とすため、`--untracked` を付けます。二重に書くと、片方だけ直されてずれるおそれがあります。例は、同じ条件を 2 つのルールのファイルに書くことです。どちらか 1 か所を正にして、もう一方はそこを指す形がよいことを、指摘の目安にします。
 - 日本語の文体が `.claude/rules/writing-style.md` に沿っているか。
 - `.claude/rules/architecture.md` に沿っているか。変更が `architecture.md` で「ユーザーに相談する」とされている点 (UI テストが要るとき、画面をまたいで共有する ViewModel を作るときなど) に当たるときは、そのことを報告します。
-- 警告を抑える書き方 (`@Suppress(...)`、`@file:Suppress(...)`、`freeCompilerArgs`、`@SuppressLint`、`tools:ignore`、`lint.xml`、baseline、コードの警告を消すための lint の `disable` への追加など) や、警告をエラーにする設定を緩める変更が入っていないか。入っているときは報告します (`.claude/rules/tdd.md` を参照)。
+- 警告を抑える書き方 (`@Suppress(...)`、`@file:Suppress(...)`、`freeCompilerArgs`、`@SuppressLint`、`tools:ignore`、`lint.xml`、baseline、コードの警告を消すための lint の `disable` への追加など) や、警告をエラーにする設定を緩める変更が入っていないか。入っているときは報告します (`.claude/rules/tdd.md` を参照)。ただし、`.claude/rules/tdd.md` の「運用」の節で対象外としているもの (`app/build.gradle.kts` に既にある lint の `disable`、`freeCompilerArgs` の 2 つの `-Xwarning-level`、`app/lint.xml` の `RestrictedApi` の除外) は、報告しません。これらを足したり、範囲を広げたりする差分は報告します。
+- 差分の手で書いた Kotlin のコードに、余分な可視性の修飾子 (既定で public なのに付けた `public` など) と、`val` にできる `var` がないか。`freeCompilerArgs` の `-Xwarning-level` で `REDUNDANT_VISIBILITY_MODIFIER` と `CAN_BE_VAL` の検査を無効にしていて、手で書いたコードでも警告が出ないため、目で確かめます (`.claude/rules/tdd.md` を参照)。
 - カバレッジの基準値を下げる変更や、測る対象からの除外を足す変更が入っていないか。入っているときは報告します。`app/build.gradle.kts` に既にある除外と、Activity や Application の親のクラスの `inheritedFrom` への追加は、報告の対象外です。ただし、足したクラスが本当に Activity か Application の親かを確かめます (`.claude/rules/tdd.md` を参照)。
 - 上流のスキルの決まり (`.claude/rules/upstream-skills.md`) に沿っているか。`docs/agents/` の、上流のスキルが読み取る部分 (ラベルの文字列、`gh` のコマンド、ファイルのパス、表の形、見出しなど) を崩していないか。崩していると、上流のスキルが黙って動かなくなるため、見つけたら報告します。
 - 可能な範囲で実際に実行して確かめます。実行できなかった確認は、そう明記します。
