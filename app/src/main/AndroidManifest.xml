@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!--
-        今は保存するデータがないため、allowBackup="false" にしてバックアップを無効にしている。
-        あとで true にしても安全なように、Android 11 以前 (fullBackupContent) と 12 以降 (dataExtractionRules) の両方のルールで、全てを対象外にしている。
-        データを保存するようになったら、この方針を見直す。見直すときは、backup_rules.xml と data_extraction_rules.xml の両方を直す。
+        板一覧の DB (boards.db) と filesDir/boards にデータを保存しているが、allowBackup="false" にしてバックアップを無効にしている。
+        保存したデータをバックアップに入れるかは、まだ決めていない。
+        Android 11 以前 (fullBackupContent) と 12 以降 (dataExtractionRules) の両方のルールで、全てを対象外にしている。
+        バックアップに入れる方針にするときは、allowBackup と、backup_rules.xml と data_extraction_rules.xml の両方を直す。
     -->
     <application
         android:name=".AatvApplication"

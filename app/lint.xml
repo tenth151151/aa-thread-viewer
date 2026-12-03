@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- Room が KSP で生成するコードは、Room の制限された API (RestrictedApi) を呼ぶ。生成コードは直せないので、生成先だけを除外する。手で書いたコードは除外しない。 -->
+    <issue id="RestrictedApi">
+        <ignore path="**/build/generated/ksp/**" />
+    </issue>
+</lint>

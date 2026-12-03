@@ -165,6 +165,7 @@ PR の分け方は次のとおりです。
 - AndroidX (Compose BOM を含む)、Kotlin、その他 (minor と patch)、GitHub Actions は、それぞれまとめた 1 つの PR になります。
 - ビルド用の constraints (`gradle/libs.versions.toml` の bouncycastle、jose4j、jdom2、commons-lang3、httpclient、freemarker、guava) の minor と patch は、プラグインが試していない版で壊れたときに切り分けやすいよう、その他とは別に、まとめた 1 つの PR になります。これらの constraints が、ビルド用の configuration で古い版のまま残っていないかは、`./gradlew check` の `checkBuildConstraints` が調べます (説明は `gradle/build-constraints-check.gradle.kts` のコメントを見てください)。
 - Dagger と Hilt のライブラリ、Hilt の Gradle プラグイン、KSP のプラグインの minor と patch は、生成したコードの警告で CI が落ちたときに切り分けやすいよう、その他とは別に、まとめた 1 つの PR になります。`androidx.hilt` は AndroidX の PR に入ります。
+- Room 3 のライブラリ、Room の Gradle プラグイン、`androidx.sqlite` は、生成したコードの警告で CI が落ちたときに切り分けやすいよう、AndroidX とその他とは別に、まとめた 1 つの PR になります。プラグインとライブラリを同じ版にそろえるため、major の更新もこの PR に入ります。groupId が変わる移行 (`androidx.room3` から別の名前へ) は、このグループのパターンに当たらないので、手で扱います。
 - その他の major の更新は、1 件ずつ単独の PR になります。
 
 Kotlin のバージョンは、AGP が要求する KGP 以上にそろえます。詳しくは `gradle/libs.versions.toml` のコメントを参照してください。

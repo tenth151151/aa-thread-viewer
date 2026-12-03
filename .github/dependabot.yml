@@ -78,7 +78,19 @@ updates:
         update-types:
           - minor
           - patch
-      # junit、spotless など、上の 4 つ以外をまとめる。
+      # Room 3 のライブラリ (androidx.room3:*)、Room の Gradle プラグイン (androidx.room3)、SQLite のライブラリ (androidx.sqlite:*) をまとめる。
+      # Room のプラグインとライブラリは同じ版にそろえるので、同じ PR で上げる。
+      # Room は、生成したコードの警告 (lint の checkGeneratedSources など) で CI が落ちることがある。
+      # androidx のグループや hilt-ksp と分けるのは、落ちたときに、ほかの更新と切り分けやすくするためである。
+      # androidx.room3:* と androidx.sqlite:* は androidx.* よりも具体的なパターンで、プラグイン (androidx.room3) は完全一致なので、androidx のグループではなくこちらに入る。
+      # update-types は指定しない。major の更新も、プラグインとライブラリを同じ PR にそろえるためである。
+      # groupId が変わる移行 (androidx.room3 から別の名前へ) は、このグループのパターンに当たらないので、手で扱う。
+      room:
+        patterns:
+          - "androidx.room3:*"
+          - "androidx.room3"
+          - "androidx.sqlite:*"
+      # junit、spotless など、上の 5 つ以外をまとめる。
       # major の更新は破壊的変更を含みうるので、このグループに入れず、単独の PR にする。
       # AGP と Gradle Wrapper は、影響が大きいので、除外して単独の PR にする。
       # Kover (org.jetbrains.kotlinx.kover) も除外して単独の PR にする。0.x の版なので、DSL が変わる更新も minor 扱いになり、まとめた PR に入ると切り分けにくい。
