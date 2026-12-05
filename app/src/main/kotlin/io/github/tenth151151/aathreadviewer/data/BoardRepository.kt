@@ -4,7 +4,14 @@ import kotlinx.coroutines.flow.Flow
 
 /** 板の一覧を扱う Repository。 */
 interface BoardRepository {
-    /** 板を、足した順に出す。足されたり変わったりするたびに、新しい一覧を出す。 */
+    /**
+     * 板を、足した順に出す。足されたり変わったりするたびに、新しい一覧を出す。
+     *
+     * 一覧を読めなかったときは、Flow を [java.io.IOException] か [androidx.sqlite.SQLiteException] で終える。
+     * 呼び出し側は、この 2 つだけを「一覧を読めなかった」ものとして扱う。
+     * 保存した値が今の型に合わないとき (例: [BoardType] の定数の名前を変えたり消したりしたあと) は、
+     * この約束の外で、ほかの例外で終わることがある。
+     */
     fun observeBoards(): Flow<List<Board>>
 
     /**

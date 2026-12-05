@@ -8,13 +8,26 @@ MVVM + UDF (単方向データフロー) で作ります。
 
 - ViewModel は画面ごとに置きます。置くのは、画面が状態を持つときか、データ層とやり取りする操作があるときです。再利用する小さな UI の部品には置きません。
   - ここでの状態は、画面に表示するデータなどの、画面の UI state です。スクロールの位置や開け閉めのフラグのような UI 要素の状態 (`remember` や `rememberSaveable` で Composable に持つもの) は入りません。UI 要素の状態は Composable に置いてよく、それだけでは ViewModel を置く理由にしません。公式の state holder のページが、UI 要素の状態を Composable や普通のクラスの state holder に持たせるものとし、UI のロジックを UI の中に直接書くことも認めているためです。
+  - ただし、UI 要素の状態でも、ViewModel のビジネスロジックが読んだり書いたりするものは、ViewModel に上げて UI state に含めます。ビジネスロジックが読み書きしないものは、Composable に置きます。例は、板一覧の、板を足すダイアログの開け閉めです。`addBoard` が、ダイアログが開いていないときの操作を受けず (読む)、足せたときにダイアログを閉じる (書く) ため、足している途中か、足せなかった理由と一緒に `BoardListUiState` に持っています。公式の state hoisting のページは、ビジネスロジックが読み書きする UI 要素の状態を、画面の state holder に上げてよいとしています。本プロジェクトでは、これを上げる決まりにします。ダイアログの開け閉めと、足している途中か、足せなかった理由を、1 つの UI state で一緒に扱えるようにするためです。ビジネスロジックで使わない UI 要素の状態は、上げません。
+- プロセスが作り直されたあとに戻したい画面の状態は、次のように保存します。
+  - ViewModel が持つ状態 (ビジネスロジックで使うもの。上の、ビジネスロジックが読み書きする UI 要素の状態を含みます) のうち、作り直されたあとに戻したいものは、`SavedStateHandle` に保存します。何を保存するかは、画面ごとに決めます (下の項目)。`SavedStateHandle` は、ViewModel のコンストラクタで受け取ります。`@HiltViewModel` と `@Inject constructor` の ViewModel (`BoardListViewModel`) は、`SavedStateHandle` を引数に足すだけで、ほかの注釈は要りません。assisted injection (`@AssistedInject`。`ThreadViewModel`) の ViewModel で `SavedStateHandle` を受け取れるかは、確かめていません。
+  - UI 要素の状態 (入れかけの文字など。UI のロジックで使うもの) は、Composable の `rememberSaveable` で保存します。
+  - 何を保存するかは、画面ごとに決めます。`BoardListViewModel` は、板を足すダイアログが開いているか (上の、ビジネスロジックが読み書きする UI 要素の状態の例) だけを `SavedStateHandle` に保存します。次のものは保存しません。
+    - 板の一覧は、データ層から読み直せるためです。
+    - 足している途中か (`isAdding`) は、足す処理が `viewModelScope` のコルーチンで動いています (`addBoard`)。プロセスが作り直されると、このコルーチンは残らない (推論です。資料では確かめていません) ので、戻すと終わらない「足している途中」になります。戻した状態では、`closeAddDialog` と `addBoard` が、足している途中のときは何もせずに戻る (`BoardListViewModel.kt`) ので、ダイアログを閉じることも、もう一度足すこともできなくなります。
+    - 足せなかった理由は、もう一度足す操作で出し直せるためです。
+  - 入れかけの URL は、ダイアログの中の `rememberSaveable` で保存します。
+  - 確かめた事実: Android 17 のエミュレータで確かめました。ダイアログを開いて URL を入れかけ、ホームで裏に回してから `am kill` し、最近使ったアプリから戻すと、ダイアログが開いた状態で、入れかけの URL が 1 回分だけ入って戻りました。ダイアログの開け閉めを保存しないと、ダイアログが閉じて戻り、次に開くと前の文字の後ろに入れた文字がつながりました。
+  - 単体テストは Hilt を使わず、値を入れた `SavedStateHandle` を ViewModel のコンストラクタに渡します。
+  - 公式の ViewModel と `SavedStateHandle` のページが、ビジネスロジックで使う状態は ViewModel に持たせて `SavedStateHandle` で保存し、UI のロジックで使う状態は Compose の `rememberSaveable` で保存するとしているためです。同じページが、`SavedStateHandle` を受け取る ViewModel のテストは、必要な値を入れた `SavedStateHandle` を作って渡すとしています。公式の Hilt と Jetpack のページは、`@HiltViewModel` を付け、ViewModel のコンストラクタに `@Inject` を付けるとしています (例のコンストラクタが `SavedStateHandle` を受け取っています)。
+  - 公式の ViewModel と `SavedStateHandle` のページには、Compose では、ホストの `Activity` が stop したとき (アプリを裏に回したときなど) にだけ、書き込んだデータが保存されるとあります。
 - ViewModel は `StateFlow<XxxUiState>` で UI state を公開します。
 - 画面からの操作は、次のように受けます。
-  - ビジネスロジックが要らない画面の切り替えと、Activity の仕組み (ファイルの選択画面など) を開く操作は、ViewModel を持つ画面でも持たない画面でも、ラムダで呼び出し元に知らせます (今の `HomeScreen` の `onOpenDat` など)。ViewModel を持つ画面では、`XxxScreen` がこのラムダを呼び出し元から受け取り、ViewModel を経由せずに `XxxContent` へそのまま渡します。公式の UI events のページが、画面の切り替えを UI が扱うもの (UI behavior logic) とし、呼び出し元の Composable にラムダで知らせる例を示しているためです。Activity の仕組みを開く操作は、ViewModel に `Activity` や `Context` を渡さない決まりがあるので、UI で扱います。
+  - ビジネスロジックが要らない画面の切り替えと、Activity の仕組み (ファイルの選択画面など) を開く操作は、ViewModel を持つ画面でも持たない画面でも、ラムダで呼び出し元に知らせます (今の `BoardListScreen` の `onOpenDat` など)。ViewModel を持つ画面では、`XxxScreen` がこのラムダを呼び出し元から受け取り、ViewModel を経由せずに `XxxContent` へそのまま渡します。公式の UI events のページが、画面の切り替えを UI が扱うもの (UI behavior logic) とし、呼び出し元の Composable にラムダで知らせる例を示しているためです。Activity の仕組みを開く操作は、ViewModel に `Activity` や `Context` を渡さない決まりがあるので、UI で扱います。
   - 画面を切り替える前にビジネスロジック (確かめごとなど) が要るときは、操作を ViewModel のメソッドで受け、結果を UI state に反映します。画面はその UI state を見て、切り替えます (呼び出し元のラムダを呼びます)。ViewModel は画面を切り替えず、UI にイベントも送りません。
     - 切り替え (呼び出し元のラムダを呼ぶこと) は、Composable の本体で直接呼ばず、`LaunchedEffect` の中で呼びます。本体で呼ぶと、組み直すたびに呼ばれて、同じ画面が何度もバックスタックに積まれるためです。呼び出し元のラムダは、`rememberUpdatedState` で持ちます。公式の UI events のページの例も、この形です。
     - 切り替えたあとに、戻ってきたときにまた切り替わらないようにします。ViewModel は画面のエントリーにスコープしていて、次の画面にいる間も残るので、ViewModel の UI state だけで切り替えを決めると、戻ってきたときにまた切り替わるためです。公式のページは、元の画面がバックスタックに残るときは、切り替えるかどうかを示す追加の状態を UI に持つとしています (画面の切り替えのロジックは UI の関心ごとであるため)。例では、操作を受けたときに `rememberSaveable` のフラグを true にし、フラグが true の間だけ UI state を見て切り替え、切り替える直前にフラグを false に戻しています。このフラグと上の `LaunchedEffect` は、UI state を集める `XxxScreen` に置き、状態を持たない `XxxContent` には置きません。
-  - それ以外の操作 (状態を変える操作、データ層とやり取りする操作) は、ViewModel のメソッドで受けます。ただし、UI 要素の状態だけを変える操作 (開け閉めの切り替えなど) は、Composable の中で扱ってかまいません。
+  - それ以外の操作 (状態を変える操作、データ層とやり取りする操作) は、ViewModel のメソッドで受けます。ただし、UI 要素の状態だけを変える操作 (開け閉めの切り替えなど) は、Composable の中で扱ってかまいません。ただし、ビジネスロジックが読んだり書いたりする UI 要素の状態を変える操作は除きます (「画面の設計」の節の、ViewModel に上げる項目)。
 - UI state を sealed にするか data class にするかは、画面ごとに決めます。
 - ViewModel を持つ画面は、2 つの Composable に分けます。ViewModel を受け取る画面 (例: `XxxScreen(viewModel)`) と、UI state と操作のラムダだけを受け取る、状態を持たない Composable (例: `XxxContent(uiState, onXxx)`) です。プレビューは、状態を持たない Composable で行います。Compose の UI テストは、今は書きません (テストは JVM の JUnit 4 で動かしていて、エミュレータを使う計装テスト (`androidTest`) は使わない前提のためです)。UI テストが要るときは、ユーザーに相談します。
 - 画面 (`XxxScreen`) は、`collectAsStateWithLifecycle` (`androidx.lifecycle:lifecycle-runtime-compose`) で UI state を集め、状態を持たない Composable に渡します。このライブラリの版は、「画面の切り替え」の節を参照してください。
@@ -115,11 +128,12 @@ Hilt を使い、コンストラクタ注入を守ります。
 - Hilt の Module は、`di/` に置きます。`@InstallIn(SingletonComponent::class)` を付けます。
 - 同じ型の束縛が複数あるときは、qualifier で区別します (ディスパッチャーは、「層」の節の「スレッドの切り替え」のとおり `@Dispatcher(AatvDispatchers.IO)` です)。`Context` が要るときは、`@ApplicationContext` で受け取ります。
 - ディスパッチャーの受け取り方は、「層」の節の「スレッドの切り替え」に従います。
-- ViewModel には `@HiltViewModel` を付けます。
+- ViewModel には `@HiltViewModel` を付けます。`@Inject constructor` の ViewModel は、`SavedStateHandle` をコンストラクタで受け取れます (assisted injection の ViewModel は、確かめていません。「画面の設計」の節の、プロセスが作り直されたあとに戻す項目)。
   - 画面のキーの値 (Uri など) を受け取る ViewModel は、assisted injection にします。コンストラクタに `@AssistedInject` を付け、キーの値の引数に `@Assisted` を付けます。ViewModel の中に `@AssistedFactory` の interface (`Factory`) を置き、`@HiltViewModel(assistedFactory = ThreadViewModel.Factory::class)` で結び付けます。
   - 画面 (`XxxScreen` を呼ぶ側。`AatvNavDisplay` のエントリー) は、`hiltViewModel<XxxViewModel, XxxViewModel.Factory>(creationCallback = { it.create(key.uri) })` で ViewModel を受け取ります。公式の Navigation 3 のレシピは、この形 (assisted injection と `creationCallback`) で、画面のキーを ViewModel に渡しています。
+  - 画面のキーの値を受け取らない ViewModel (`BoardListViewModel`) は、`@Inject constructor` のままにし、`AatvNavDisplay` のエントリーで `hiltViewModel<BoardListViewModel>()` で受け取ります。
   - `hiltViewModel` は、`androidx.hilt.lifecycle.viewmodel.compose` のものを使います。`androidx.hilt.navigation.compose` のものは、非推奨なので使いません。
-- 単体テストは Hilt を使いません。Fake を、ViewModel のコンストラクタに渡します。
+- 単体テストは Hilt を使いません。Fake を、ViewModel のコンストラクタに渡します。`SavedStateHandle` を受け取る ViewModel の渡し方は、「画面の設計」の節の、プロセスが作り直されたあとに戻す項目に従います。
 
 ### Hilt の注意
 
@@ -153,7 +167,7 @@ Hilt を使い、コンストラクタ注入を守ります。
 
 機能ごとに分け、共通の `data/` を置きます (architecture-samples と同じ形)。`:app` の 1 モジュールのまま、パッケージで分けます。
 
-- 機能のパッケージに、Screen、ViewModel、UiState と、画面のキー (`HomeKey` など。Navigation 3 の `NavKey`) をまとめます。
+- 機能のパッケージに、Screen、ViewModel、UiState と、画面のキー (`BoardListKey` など。Navigation 3 の `NavKey`) をまとめます。
 - Repository とデータ源は、`data/` に置きます。掲示板のファイル (dat、`SETTING.TXT`、`subject.txt`) を取得したり保存したりするデータ源と Repository も `data/` に置き、`dat/` の解析を使います。
 - `dat/` には、掲示板のファイル (dat、`SETTING.TXT`、`subject.txt`) の解析 (`Reader` から読んで `Post` などを作る、取得や保存をしないコード) だけを置きます。
 - `dat/` と `ui/theme/` は、共通として今の場所に置きます。
@@ -205,9 +219,12 @@ io/github/tenth151151/aathreadviewer/
 │   ├── HttpSource.kt       (interface。HTTP で取ったファイルのストリームをブロックに渡す)
 │   ├── OkHttpSource.kt
 │   └── HttpStatusException.kt (ステータスが 2xx ではなかった応答)
-├── home/                   (ViewModel を持たない)
-│   ├── HomeKey.kt
-│   └── HomeScreen.kt
+├── boardlist/              (板一覧の画面。起動したときの画面)
+│   ├── BoardListKey.kt
+│   ├── BoardListScreen.kt  (BoardListScreen と、状態を持たない BoardListContent)
+│   ├── BoardListViewModel.kt (SavedStateHandle で、ダイアログの開け閉めを保存する)
+│   ├── BoardListUiState.kt (UI state。板を足すダイアログの状態と、足せなかった理由も持つ)
+│   └── AddBoardFailureMessage.kt (足せなかった理由から文字列の ID を返す)
 └── thread/
     ├── ThreadKey.kt
     ├── ThreadScreen.kt
@@ -246,7 +263,9 @@ Fake を使います。
 - Lifecycle のリリースノート: https://developer.android.com/jetpack/androidx/releases/lifecycle
 - androidx.hilt のリリースノート (`hiltViewModel` を新しい artifact とパッケージに移したこと): https://developer.android.com/jetpack/androidx/releases/hilt
 - androidx.hilt.navigation.compose の `hiltViewModel` のリファレンス (非推奨の表示): https://developer.android.com/reference/kotlin/androidx/hilt/navigation/compose/hiltViewModel.composable
-- Hilt と Jetpack (WorkManager への注入): https://developer.android.com/training/dependency-injection/hilt-jetpack
+- Hilt と Jetpack (ViewModel の注入と、WorkManager への注入): https://developer.android.com/training/dependency-injection/hilt-jetpack
+- ViewModel と `SavedStateHandle` (状態の保存とテスト): https://developer.android.com/topic/libraries/architecture/viewmodel/viewmodel-savedstate
+- Compose の状態のホイスティング (ビジネスロジックが読み書きする UI 要素の状態を state holder に上げる): https://developer.android.com/develop/ui/compose/state-hoisting
 - Hilt の基本 (@Provides、qualifier、@ApplicationContext): https://developer.android.com/training/dependency-injection/hilt-android
 - Flow のテスト (`stateIn` と `backgroundScope`): https://developer.android.com/kotlin/flow/test
 - Coroutines のベストプラクティス (ディスパッチャーの注入と main-safe): https://developer.android.com/kotlin/coroutines/coroutines-best-practices
