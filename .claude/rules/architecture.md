@@ -10,7 +10,7 @@ MVVM + UDF (単方向データフロー) で作ります。
   - ここでの状態は、画面に表示するデータなどの、画面の UI state です。スクロールの位置や開け閉めのフラグのような UI 要素の状態 (`remember` や `rememberSaveable` で Composable に持つもの) は入りません。UI 要素の状態は Composable に置いてよく、それだけでは ViewModel を置く理由にしません。公式の state holder のページが、UI 要素の状態を Composable や普通のクラスの state holder に持たせるものとし、UI のロジックを UI の中に直接書くことも認めているためです。
 - ViewModel は `StateFlow<XxxUiState>` で UI state を公開します。
 - 画面からの操作は、次のように受けます。
-  - ビジネスロジックが要らない画面の切り替えと、Activity の仕組み (ファイルの選択画面など) を開く操作は、ViewModel を持つ画面でも持たない画面でも、ラムダで呼び出し元に知らせます (今の `HomeScreen` の `onOpenDat` など)。ViewModel を持つ画面では、`XxxScreen` がこのラムダを呼び出し元から受け取り、ViewModel を経由せずに `XxxContent` へそのまま渡します。公式の UI events のページが、画面の切り替えを UI が扱うもの (UI behavior logic) とし、呼び出し元の Composable にラムダで知らせる例を示しているためです。Activity の仕組みを開く操作は、ViewModel に `Activity` や `Context` を渡さない決まりがあるので、UI で扱います。
+  - ビジネスロジックが要らない画面の切り替えと、Activity の仕組み (ファイルの選択画面など) を開く操作は、ViewModel を持つ画面でも持たない画面でも、ラムダで呼び出し元に知らせます (今の `BoardListScreen` の `onOpenDat` など)。ViewModel を持つ画面では、`XxxScreen` がこのラムダを呼び出し元から受け取り、ViewModel を経由せずに `XxxContent` へそのまま渡します。公式の UI events のページが、画面の切り替えを UI が扱うもの (UI behavior logic) とし、呼び出し元の Composable にラムダで知らせる例を示しているためです。Activity の仕組みを開く操作は、ViewModel に `Activity` や `Context` を渡さない決まりがあるので、UI で扱います。
   - 画面を切り替える前にビジネスロジック (確かめごとなど) が要るときは、操作を ViewModel のメソッドで受け、結果を UI state に反映します。画面はその UI state を見て、切り替えます (呼び出し元のラムダを呼びます)。ViewModel は画面を切り替えず、UI にイベントも送りません。
     - 切り替え (呼び出し元のラムダを呼ぶこと) は、Composable の本体で直接呼ばず、`LaunchedEffect` の中で呼びます。本体で呼ぶと、組み直すたびに呼ばれて、同じ画面が何度もバックスタックに積まれるためです。呼び出し元のラムダは、`rememberUpdatedState` で持ちます。公式の UI events のページの例も、この形です。
     - 切り替えたあとに、戻ってきたときにまた切り替わらないようにします。ViewModel は画面のエントリーにスコープしていて、次の画面にいる間も残るので、ViewModel の UI state だけで切り替えを決めると、戻ってきたときにまた切り替わるためです。公式のページは、元の画面がバックスタックに残るときは、切り替えるかどうかを示す追加の状態を UI に持つとしています (画面の切り替えのロジックは UI の関心ごとであるため)。例では、操作を受けたときに `rememberSaveable` のフラグを true にし、フラグが true の間だけ UI state を見て切り替え、切り替える直前にフラグを false に戻しています。このフラグと上の `LaunchedEffect` は、UI state を集める `XxxScreen` に置き、状態を持たない `XxxContent` には置きません。
@@ -118,6 +118,7 @@ Hilt を使い、コンストラクタ注入を守ります。
 - ViewModel には `@HiltViewModel` を付けます。
   - 画面のキーの値 (Uri など) を受け取る ViewModel は、assisted injection にします。コンストラクタに `@AssistedInject` を付け、キーの値の引数に `@Assisted` を付けます。ViewModel の中に `@AssistedFactory` の interface (`Factory`) を置き、`@HiltViewModel(assistedFactory = ThreadViewModel.Factory::class)` で結び付けます。
   - 画面 (`XxxScreen` を呼ぶ側。`AatvNavDisplay` のエントリー) は、`hiltViewModel<XxxViewModel, XxxViewModel.Factory>(creationCallback = { it.create(key.uri) })` で ViewModel を受け取ります。公式の Navigation 3 のレシピは、この形 (assisted injection と `creationCallback`) で、画面のキーを ViewModel に渡しています。
+  - 画面のキーの値を受け取らない ViewModel (`BoardListViewModel`) は、`@Inject constructor` のままにし、`AatvNavDisplay` のエントリーで `hiltViewModel<BoardListViewModel>()` で受け取ります。
   - `hiltViewModel` は、`androidx.hilt.lifecycle.viewmodel.compose` のものを使います。`androidx.hilt.navigation.compose` のものは、非推奨なので使いません。
 - 単体テストは Hilt を使いません。Fake を、ViewModel のコンストラクタに渡します。
 
@@ -153,7 +154,7 @@ Hilt を使い、コンストラクタ注入を守ります。
 
 機能ごとに分け、共通の `data/` を置きます (architecture-samples と同じ形)。`:app` の 1 モジュールのまま、パッケージで分けます。
 
-- 機能のパッケージに、Screen、ViewModel、UiState と、画面のキー (`HomeKey` など。Navigation 3 の `NavKey`) をまとめます。
+- 機能のパッケージに、Screen、ViewModel、UiState と、画面のキー (`BoardListKey` など。Navigation 3 の `NavKey`) をまとめます。
 - Repository とデータ源は、`data/` に置きます。掲示板のファイル (dat、`SETTING.TXT`、`subject.txt`) を取得したり保存したりするデータ源と Repository も `data/` に置き、`dat/` の解析を使います。
 - `dat/` には、掲示板のファイル (dat、`SETTING.TXT`、`subject.txt`) の解析 (`Reader` から読んで `Post` などを作る、取得や保存をしないコード) だけを置きます。
 - `dat/` と `ui/theme/` は、共通として今の場所に置きます。
@@ -205,9 +206,12 @@ io/github/tenth151151/aathreadviewer/
 │   ├── HttpSource.kt       (interface。HTTP で取ったファイルのストリームをブロックに渡す)
 │   ├── OkHttpSource.kt
 │   └── HttpStatusException.kt (ステータスが 2xx ではなかった応答)
-├── home/                   (ViewModel を持たない)
-│   ├── HomeKey.kt
-│   └── HomeScreen.kt
+├── boardlist/              (板一覧の画面。起動したときの画面)
+│   ├── BoardListKey.kt
+│   ├── BoardListScreen.kt  (BoardListScreen と、状態を持たない BoardListContent)
+│   ├── BoardListViewModel.kt
+│   ├── BoardListUiState.kt (UI state。板を足すダイアログの状態と、足せなかった理由も持つ)
+│   └── AddBoardFailureMessage.kt (足せなかった理由から文字列の ID を返す)
 └── thread/
     ├── ThreadKey.kt
     ├── ThreadScreen.kt

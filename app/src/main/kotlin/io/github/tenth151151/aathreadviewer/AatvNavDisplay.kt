@@ -10,18 +10,19 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
-import io.github.tenth151151.aathreadviewer.home.HomeKey
-import io.github.tenth151151.aathreadviewer.home.HomeScreen
+import io.github.tenth151151.aathreadviewer.boardlist.BoardListKey
+import io.github.tenth151151.aathreadviewer.boardlist.BoardListScreen
+import io.github.tenth151151.aathreadviewer.boardlist.BoardListViewModel
 import io.github.tenth151151.aathreadviewer.thread.ThreadKey
 import io.github.tenth151151.aathreadviewer.thread.ThreadScreen
 import io.github.tenth151151.aathreadviewer.thread.ThreadViewModel
 
 @Composable
 fun AatvNavDisplay(modifier: Modifier = Modifier) {
-    val backStack = rememberNavBackStack(HomeKey)
+    val backStack = rememberNavBackStack(BoardListKey)
     val openDat =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            // 選ぶのをやめたときは null で、ホームのままにする。
+            // 選ぶのをやめたときは null で、板一覧のままにする。
             if (uri != null) {
                 backStack.add(ThreadKey(uri.toString()))
             }
@@ -40,8 +41,9 @@ fun AatvNavDisplay(modifier: Modifier = Modifier) {
         modifier = modifier,
         entryProvider =
             entryProvider {
-                entry<HomeKey> {
-                    HomeScreen(
+                entry<BoardListKey> {
+                    BoardListScreen(
+                        viewModel = hiltViewModel<BoardListViewModel>(),
                         onOpenDat = {
                             // dat には決まった MIME タイプがなく、ファイルを渡すアプリによって値が変わるので、すべてのファイルを選べるようにする。
                             openDat.launch(arrayOf("*/*"))

@@ -1,6 +1,18 @@
 <resources>
     <string name="app_name">AA Thread Viewer</string>
-    <string name="home_open_dat">dat を開く</string>
+    <string name="board_list_open_dat">dat を開く</string>
+    <string name="board_list_menu">メニュー</string>
+    <string name="board_list_menu_icon">⋮</string>
+    <string name="board_list_load_failed">板の一覧を読み込めませんでした。</string>
+    <string name="board_list_add">板を足す</string>
+    <string name="board_list_empty">板がまだありません。板の URL を入れて、板を足してください。</string>
+    <string name="add_board_url_label">板の URL</string>
+    <string name="add_board_confirm">足す</string>
+    <string name="add_board_cancel">キャンセル</string>
+    <string name="add_board_error_already_added">この板はすでに足してあります。</string>
+    <string name="add_board_error_not_https">https の URL だけ足せます。</string>
+    <string name="add_board_error_unreadable">板の URL として読めませんでした。</string>
+    <string name="add_board_error_save_failed">板を保存できませんでした。</string>
     <string name="thread_loading">読み込み中です…</string>
     <string name="thread_error_cannot_open">ファイルを開けませんでした。</string>
     <string name="thread_error_not_dat">dat として読めるレスがありませんでした。</string>
