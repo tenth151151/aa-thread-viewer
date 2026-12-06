@@ -7,13 +7,20 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
+import java.nio.file.FileVisitResult
 import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
 import java.nio.file.StandardCopyOption
+import java.nio.file.attribute.BasicFileAttributes
 import javax.inject.Inject
 
 /**
  * [boardsDirectory] の下に、板ごとのディレクトリを作ってファイルを保存するデータ源。
  * 同じディレクトリに一時ファイルを書き、同期してから、`ATOMIC_MOVE` で置き換える。
+ * 板のディレクトリを消すときは、シンボリックリンクをたどらず、リンクそのものだけを消す。
  */
 class FileBoardFileStore
     @Inject
@@ -21,6 +28,38 @@ class FileBoardFileStore
         @BoardsDirectory private val boardsDirectory: File,
         @Dispatcher(AatvDispatchers.IO) private val dispatcher: CoroutineDispatcher,
     ) : BoardFileStore {
+        override suspend fun deleteBoardDirectory(directoryName: String) {
+            val root = boardsDirectory.toPath().toAbsolutePath().normalize()
+            val target = root.resolve(directoryName).normalize()
+            // 柵は文字列の上の正規化で見る。リンクはたどらない。名前が範囲の外を指すときは、何も消さない。
+            require(target.parent == root) { "板のディレクトリの名前が、範囲の外を指しています。" }
+            withContext(dispatcher) {
+                // walkFileTree は、FOLLOW_LINKS を渡さないとリンクをたどらない。リンクはリンクそのものだけが消える (Files.delete)。
+                if (!Files.exists(target, LinkOption.NOFOLLOW_LINKS)) return@withContext
+                Files.walkFileTree(
+                    target,
+                    object : SimpleFileVisitor<Path>() {
+                        override fun visitFile(
+                            file: Path,
+                            attrs: BasicFileAttributes,
+                        ): FileVisitResult {
+                            Files.delete(file)
+                            return FileVisitResult.CONTINUE
+                        }
+
+                        override fun postVisitDirectory(
+                            dir: Path,
+                            exc: IOException?,
+                        ): FileVisitResult {
+                            if (exc != null) throw exc
+                            Files.delete(dir)
+                            return FileVisitResult.CONTINUE
+                        }
+                    },
+                )
+            }
+        }
+
         override suspend fun saveSetting(
             directoryName: String,
             bytes: ByteArray,

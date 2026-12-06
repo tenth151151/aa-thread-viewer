@@ -147,6 +147,26 @@ class BoardUrlTest {
     }
 
     @Test
+    fun `そろえたURLをもう一度読むと、同じURLと同じディレクトリの名前になる`() {
+        val inputs =
+            listOf(
+                "https://Example.com/b/index.html",
+                "https://example.com:443/b/c",
+                "https://example.com:8443/b/",
+                "https://h/b/SETTING.TXT/",
+                "https://a.b.c/b.c/d/",
+            )
+
+        for (input in inputs) {
+            val first = board(input)
+            val second = board(first.value)
+
+            assertEquals(input, first.value, second.value)
+            assertEquals(input, first.directoryName, second.directoryName)
+        }
+    }
+
+    @Test
     fun `別の板のディレクトリの名前はぶつからない`() {
         val inputs =
             listOf(

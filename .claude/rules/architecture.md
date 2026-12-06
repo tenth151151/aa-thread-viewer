@@ -12,12 +12,16 @@ MVVM + UDF (単方向データフロー) で作ります。
 - プロセスが作り直されたあとに戻したい画面の状態は、次のように保存します。
   - ViewModel が持つ状態 (ビジネスロジックで使うもの。上の、ビジネスロジックが読み書きする UI 要素の状態を含みます) のうち、作り直されたあとに戻したいものは、`SavedStateHandle` に保存します。何を保存するかは、画面ごとに決めます (下の項目)。`SavedStateHandle` は、ViewModel のコンストラクタで受け取ります。`@HiltViewModel` と `@Inject constructor` の ViewModel (`BoardListViewModel`) は、`SavedStateHandle` を引数に足すだけで、ほかの注釈は要りません。assisted injection (`@AssistedInject`。`ThreadViewModel`) の ViewModel で `SavedStateHandle` を受け取れるかは、確かめていません。
   - UI 要素の状態 (入れかけの文字など。UI のロジックで使うもの) は、Composable の `rememberSaveable` で保存します。
-  - 何を保存するかは、画面ごとに決めます。`BoardListViewModel` は、板を足すダイアログが開いているか (上の、ビジネスロジックが読み書きする UI 要素の状態の例) だけを `SavedStateHandle` に保存します。次のものは保存しません。
+  - 何を保存するかは、画面ごとに決めます。`BoardListViewModel` は、次のものだけを `SavedStateHandle` に保存します (どちらも、上の、ビジネスロジックが読み書きする UI 要素の状態の例です)。
+    - 板を足すダイアログが開いているか。
+    - 開いている、表示名を変えるダイアログか板を消すダイアログの、種類と対象の板 (URL と、開いたときの表示名)。ダイアログは同時に 1 つだけ開くので、組を 1 つだけ持ちます。次のときに、この組を消します。ダイアログを閉じたとき、表示名を変えられたとき、板を消せたとき、板を消したあとで「取得済みのデータを消せなかった」ことを知らせる状態に入ったときです。表示名を変えられなかったときと、板を消せなかったときは、もう一度操作できるように、組を残します。名前を変えたあとや板が消えたあとにも組を残すと、プロセスが作り直されたときに、終わった操作のダイアログが開き直されるためです。
+
+    次のものは保存しません。
     - 板の一覧は、データ層から読み直せるためです。
-    - 足している途中か (`isAdding`) は、足す処理が `viewModelScope` のコルーチンで動いています (`addBoard`)。プロセスが作り直されると、このコルーチンは残らない (推論です。資料では確かめていません) ので、戻すと終わらない「足している途中」になります。戻した状態では、`closeAddDialog` と `addBoard` が、足している途中のときは何もせずに戻る (`BoardListViewModel.kt`) ので、ダイアログを閉じることも、もう一度足すこともできなくなります。
-    - 足せなかった理由は、もう一度足す操作で出し直せるためです。
-  - 入れかけの URL は、ダイアログの中の `rememberSaveable` で保存します。
-  - 確かめた事実: Android 17 のエミュレータで確かめました。ダイアログを開いて URL を入れかけ、ホームで裏に回してから `am kill` し、最近使ったアプリから戻すと、ダイアログが開いた状態で、入れかけの URL が 1 回分だけ入って戻りました。ダイアログの開け閉めを保存しないと、ダイアログが閉じて戻り、次に開くと前の文字の後ろに入れた文字がつながりました。
+    - 足している途中か (`isAdding`)、変えている途中か (`isRenaming`)、消している途中か (`isDeleting`) は、その処理が `viewModelScope` のコルーチンで動いています (`addBoard`、`renameBoard`、`deleteBoard`)。プロセスが作り直されると、このコルーチンは残らない (推論です。資料では確かめていません) ので、戻すと終わらない「足している途中」になります。戻した状態では、閉じる操作と実行する操作が、途中のときは何もせずに戻る (`BoardListViewModel.kt`) ので、ダイアログを閉じることも、もう一度実行することもできなくなります。
+    - 足せなかった理由、変えられなかった理由、消せなかった理由は、もう一度操作すれば出し直せるためです。
+  - 入れかけの URL と、入れかけの表示名と、板を消すダイアログの「取得済みのデータも削除する」のチェックは、ダイアログの中の `rememberSaveable` で保存します。チェックの初期値は、外した状態です。
+  - 確かめた事実: Android 17 のエミュレータで確かめました。板を足すダイアログを開いて URL を入れかけ、ホームで裏に回してから `am kill` し、最近使ったアプリから戻すと、ダイアログが開いた状態で、入れかけの URL が 1 回分だけ入って戻りました。板を足すダイアログで、開け閉めを保存しないと、ダイアログが閉じて戻り、次に開くと前の文字の後ろに入れた文字がつながりました。同じ手順で、表示名を変えるダイアログに名前を入れかけて戻すと、ダイアログが開いた状態で、入れかけの名前が 1 回分だけ入って戻りました。板を消すダイアログで「取得済みのデータも削除する」のチェックを入れて戻すと、ダイアログが開いた状態で、チェックが入ったまま戻りました。表示名を変えるダイアログと板を消すダイアログで確かめたのは、画面の部品の一覧 (`uiautomator dump`) の文字とチェックの状態です。戻したあとの見た目は、スクリーンショットでは確かめていません。
   - 単体テストは Hilt を使わず、値を入れた `SavedStateHandle` を ViewModel のコンストラクタに渡します。
   - 公式の ViewModel と `SavedStateHandle` のページが、ビジネスロジックで使う状態は ViewModel に持たせて `SavedStateHandle` で保存し、UI のロジックで使う状態は Compose の `rememberSaveable` で保存するとしているためです。同じページが、`SavedStateHandle` を受け取る ViewModel のテストは、必要な値を入れた `SavedStateHandle` を作って渡すとしています。公式の Hilt と Jetpack のページは、`@HiltViewModel` を付け、ViewModel のコンストラクタに `@Inject` を付けるとしています (例のコンストラクタが `SavedStateHandle` を受け取っています)。
   - 公式の ViewModel と `SavedStateHandle` のページには、Compose では、ホストの `Activity` が stop したとき (アプリを裏に回したときなど) にだけ、書き込んだデータが保存されるとあります。
@@ -207,14 +211,14 @@ io/github/tenth151151/aathreadviewer/
 │   ├── BoardType.kt
 │   ├── Board.kt            (一覧に出す板)
 │   ├── BoardUrl.kt         (利用者が入れた板の URL をそろえたもの)
-│   ├── BoardRepository.kt  (interface)
+│   ├── BoardRepository.kt  (interface。板を足す、表示名を変える、消す操作と、それぞれの結果の型)
 │   ├── DefaultBoardRepository.kt
-│   ├── BoardStore.kt       (interface。板の一覧を保存するデータ源)
+│   ├── BoardStore.kt       (interface。板の一覧を保存するデータ源。足す、表示名を変える、消す)
 │   ├── RoomBoardStore.kt
 │   ├── BoardEntity.kt      (Room の Entity)
 │   ├── BoardDao.kt         (Room の DAO)
 │   ├── BoardDatabase.kt    (Room のデータベース)
-│   ├── BoardFileStore.kt   (interface。板ごとのファイルを保存するデータ源)
+│   ├── BoardFileStore.kt   (interface。板ごとのファイルを保存するデータ源。板のディレクトリを消す操作を含む)
 │   ├── FileBoardFileStore.kt
 │   ├── HttpSource.kt       (interface。HTTP で取ったファイルのストリームをブロックに渡す)
 │   ├── OkHttpSource.kt
@@ -222,9 +226,11 @@ io/github/tenth151151/aathreadviewer/
 ├── boardlist/              (板一覧の画面。起動したときの画面)
 │   ├── BoardListKey.kt
 │   ├── BoardListScreen.kt  (BoardListScreen と、状態を持たない BoardListContent)
-│   ├── BoardListViewModel.kt (SavedStateHandle で、ダイアログの開け閉めを保存する)
-│   ├── BoardListUiState.kt (UI state。板を足すダイアログの状態と、足せなかった理由も持つ)
-│   └── AddBoardFailureMessage.kt (足せなかった理由から文字列の ID を返す)
+│   ├── BoardListViewModel.kt (ダイアログの操作を受ける。SavedStateHandle に保存するものは「画面の設計」の節)
+│   ├── BoardListUiState.kt (UI state。板を足す、表示名を変える、板を消すダイアログの状態と、失敗の理由も持つ)
+│   ├── AddBoardFailureMessage.kt (足せなかった理由から文字列の ID を返す)
+│   ├── RenameBoardFailureMessage.kt (変えられなかった理由から文字列の ID を返す)
+│   └── DeleteBoardFailureMessage.kt (消せなかった、消し切れなかった理由から文字列の ID を返す)
 └── thread/
     ├── ThreadKey.kt
     ├── ThreadScreen.kt
