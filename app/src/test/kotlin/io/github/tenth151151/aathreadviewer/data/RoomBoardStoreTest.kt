@@ -54,4 +54,30 @@ class RoomBoardStoreTest {
             assertFalse(duplicated)
             assertEquals(listOf(first), store.observeAll().first())
         }
+
+    @Test
+    fun `表示名を変えると、その板だけが一覧で変わる`() =
+        runTest {
+            val a = Board("https://example.com/a/", "A", BoardType.ZeroChannelPlus)
+            val b = Board("https://example.com/b/", "B", BoardType.ZeroChannelPlus)
+            store.insert(a)
+            store.insert(b)
+
+            store.rename(a.url, "新しい名前")
+
+            assertEquals(listOf(a.copy(displayName = "新しい名前"), b), store.observeAll().first())
+        }
+
+    @Test
+    fun `板を消すと、その板だけが一覧から消える`() =
+        runTest {
+            val a = Board("https://example.com/a/", "A", BoardType.ZeroChannelPlus)
+            val b = Board("https://example.com/b/", "B", BoardType.ZeroChannelPlus)
+            store.insert(a)
+            store.insert(b)
+
+            store.delete(a.url)
+
+            assertEquals(listOf(b), store.observeAll().first())
+        }
 }

@@ -164,6 +164,13 @@ class DefaultBoardRepositoryTest {
                     override fun observeAll(): Flow<List<Board>> = flowOf(emptyList())
 
                     override suspend fun insert(board: Board): Boolean = false
+
+                    override suspend fun rename(
+                        url: String,
+                        displayName: String,
+                    ) = Unit
+
+                    override suspend fun delete(url: String) = Unit
                 }
             val repository =
                 DefaultBoardRepository(httpSource, racing, boardFileStore, BoardType.ZeroChannelPlus, StandardTestDispatcher(testScheduler))
@@ -181,6 +188,13 @@ class DefaultBoardRepositoryTest {
                     override fun observeAll(): Flow<List<Board>> = flowOf(emptyList())
 
                     override suspend fun insert(board: Board): Boolean = throw SQLiteException("database or disk is full")
+
+                    override suspend fun rename(
+                        url: String,
+                        displayName: String,
+                    ) = Unit
+
+                    override suspend fun delete(url: String) = Unit
                 }
             val repository =
                 DefaultBoardRepository(
@@ -204,6 +218,13 @@ class DefaultBoardRepositoryTest {
                     override fun observeAll(): Flow<List<Board>> = flow { throw SQLiteException("disk I/O error") }
 
                     override suspend fun insert(board: Board): Boolean = true
+
+                    override suspend fun rename(
+                        url: String,
+                        displayName: String,
+                    ) = Unit
+
+                    override suspend fun delete(url: String) = Unit
                 }
             val repository =
                 DefaultBoardRepository(
@@ -246,5 +267,145 @@ class DefaultBoardRepositoryTest {
             advanceUntilIdle()
 
             assertEquals(AddBoardResult.Added, deferred.await())
+        }
+
+    private val boardA = Board("https://example.com/a/", "A", BoardType.ZeroChannelPlus)
+    private val boardB = Board("https://example.com/b/", "B", BoardType.ZeroChannelPlus)
+
+    @Test
+    fun `表示名を変えると、前後の空白を削った名前が一覧に反映され、ほかの板は変わらない`() =
+        runTest {
+            boardStore = FakeBoardStore(listOf(boardA, boardB))
+
+            val result = repository().renameBoard(boardA.url, "  新しい名前　 \n")
+
+            assertEquals(RenameBoardResult.Renamed, result)
+            assertEquals(listOf(boardA.copy(displayName = "新しい名前"), boardB), boardStore.observeAll().first())
+        }
+
+    @Test
+    fun `空白だけの表示名は断り、一覧を変えない`() =
+        runTest {
+            boardStore = FakeBoardStore(listOf(boardA))
+
+            assertEquals(RenameBoardResult.EmptyName, repository().renameBoard(boardA.url, ""))
+            assertEquals(RenameBoardResult.EmptyName, repository().renameBoard(boardA.url, " 　\n"))
+            assertEquals(listOf(boardA), boardStore.observeAll().first())
+        }
+
+    @Test
+    fun `表示名の途中の改行は、空白 1 つに置き換えて保存する`() =
+        runTest {
+            for (newline in listOf("\r\n", "\r", "\n")) {
+                boardStore = FakeBoardStore(listOf(boardA))
+
+                val result = repository().renameBoard(boardA.url, "前${newline}後")
+
+                assertEquals(RenameBoardResult.Renamed, result)
+                assertEquals(listOf(boardA.copy(displayName = "前 後")), boardStore.observeAll().first())
+            }
+        }
+
+    @Test
+    fun `改行だけの表示名は断り、一覧を変えない`() =
+        runTest {
+            for (newline in listOf("\r\n", "\r", "\n")) {
+                boardStore = FakeBoardStore(listOf(boardA))
+
+                assertEquals(RenameBoardResult.EmptyName, repository().renameBoard(boardA.url, newline))
+                assertEquals(listOf(boardA), boardStore.observeAll().first())
+            }
+        }
+
+    @Test
+    fun `表示名を保存できないときは、保存できなかったという結果を返し、一覧を変えない`() =
+        runTest {
+            boardStore = FakeBoardStore(listOf(boardA), renameError = SQLiteException("disk full"))
+
+            val result = repository().renameBoard(boardA.url, "新しい名前")
+
+            assertEquals(RenameBoardResult.SaveFailed, result)
+            assertEquals(listOf(boardA), boardStore.observeAll().first())
+        }
+
+    @Test
+    fun `データを残して板を消すと、一覧から消え、板のディレクトリには触れない`() =
+        runTest {
+            boardStore = FakeBoardStore(listOf(boardA, boardB))
+
+            val result = repository().deleteBoard(boardA.url, deleteData = false)
+
+            assertEquals(DeleteBoardResult.Deleted, result)
+            assertEquals(listOf(boardB), boardStore.observeAll().first())
+            assertEquals(emptyList<String>(), boardFileStore.deleted)
+        }
+
+    @Test
+    fun `データも消して板を消すと、一覧から消え、その板のディレクトリを消すように頼む`() =
+        runTest {
+            boardStore = FakeBoardStore(listOf(boardA, boardB))
+
+            val result = repository().deleteBoard(boardA.url, deleteData = true)
+
+            assertEquals(DeleteBoardResult.Deleted, result)
+            assertEquals(listOf(boardB), boardStore.observeAll().first())
+            assertEquals(listOf("example.com~a"), boardFileStore.deleted)
+        }
+
+    @Test
+    fun `板は消せたがディレクトリを消せなかったときは、データを消せなかったという結果を返し、一覧からは消える`() =
+        runTest {
+            boardStore = FakeBoardStore(listOf(boardA, boardB))
+            boardFileStore = FakeBoardFileStore(deleteError = IOException("busy"))
+
+            val result = repository().deleteBoard(boardA.url, deleteData = true)
+
+            assertEquals(DeleteBoardResult.DataNotDeleted, result)
+            assertEquals(listOf(boardB), boardStore.observeAll().first())
+        }
+
+    @Test
+    fun `板を消せないときは、消せなかったという結果を返し、板のディレクトリには触れない`() =
+        runTest {
+            boardStore = FakeBoardStore(listOf(boardA), deleteError = SQLiteException("disk I/O error"))
+
+            val result = repository().deleteBoard(boardA.url, deleteData = true)
+
+            assertEquals(DeleteBoardResult.Failed, result)
+            assertEquals(listOf(boardA), boardStore.observeAll().first())
+            assertEquals(emptyList<String>(), boardFileStore.deleted)
+        }
+
+    @Test
+    fun `データも消すときにURLが読めないときは、板もディレクトリも消さず、消せなかったという結果を返す`() =
+        runTest {
+            val broken = Board("https://example.com/", "壊れた", BoardType.ZeroChannelPlus)
+            boardStore = FakeBoardStore(listOf(broken))
+
+            val result = repository().deleteBoard(broken.url, deleteData = true)
+
+            assertEquals(DeleteBoardResult.Failed, result)
+            assertEquals(listOf(broken), boardStore.observeAll().first())
+            assertEquals(emptyList<String>(), boardFileStore.deleted)
+        }
+
+    @Test
+    fun `データを残して消した板を足し直すと、残ったディレクトリと同じ名前で、SETTING_TXTを保存する`() =
+        runTest {
+            val bytes = "BBS_TITLE=やる夫板\r\n".toByteArray(Charset.forName("windows-31j"))
+            httpSource = FakeHttpSource(bytes)
+            val repository = repository()
+            repository.addBoard("https://example.com/test/")
+            val directories = boardFileStore.saved.keys.toSet()
+
+            val deleted = repository.deleteBoard("https://example.com/test/", deleteData = false)
+            val readded = repository.addBoard("https://example.com/test/")
+
+            assertEquals(DeleteBoardResult.Deleted, deleted)
+            assertEquals(AddBoardResult.Added, readded)
+            assertEquals(emptyList<String>(), boardFileStore.deleted)
+            assertEquals(setOf("example.com~test"), directories)
+            assertEquals(directories, boardFileStore.saved.keys)
+            assertEquals(1, boardStore.observeAll().first().size)
         }
 }

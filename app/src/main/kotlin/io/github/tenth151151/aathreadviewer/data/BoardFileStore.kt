@@ -16,4 +16,12 @@ interface BoardFileStore {
         directoryName: String,
         bytes: ByteArray,
     )
+
+    /**
+     * 板のディレクトリ [directoryName] (`BoardUrl.directoryName`) を、中身ごと消す。ディレクトリがなければ、何もせず成功する。
+     * 消せないときは [IOException] を投げる。このとき、一部のファイルだけが消えていることがある。
+     * [directoryName] が、板のデータを置く場所の直下の 1 つの名前ではないとき (空、`.`、`..`、`/` を含む名前など) は、何も消さずに [IllegalArgumentException] を投げる。
+     * `BoardUrl.directoryName` はこうならない。この例外は呼び出し側の誤りを示すので、呼び出し側は捕まえない。
+     */
+    suspend fun deleteBoardDirectory(directoryName: String)
 }

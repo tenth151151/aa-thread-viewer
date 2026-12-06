@@ -16,6 +16,7 @@ import javax.inject.Inject
 /**
  * 板を足す前に URL をそろえ、`SETTING.TXT` を取って解析し、取れて解析できたときだけ保存する。取れなかったときも板は足す。
  * 取得、解析、保存はブロッキングの処理なので、[addBoard] の全体を [dispatcher] で動かす。
+ * [renameBoard] と [deleteBoard] は、自分ではブロッキングの処理をせず、板の保存 (Room) と板のファイルの保存 (`FileBoardFileStore`) が、それぞれ自分で切り替える。そのため、[dispatcher] では動かさない。
  */
 class DefaultBoardRepository
     @Inject
@@ -69,8 +70,49 @@ class DefaultBoardRepository
             }
         }
 
+        override suspend fun renameBoard(
+            url: String,
+            displayName: String,
+        ): RenameBoardResult {
+            // 入力欄は 1 行だが、貼り付けた改行が入力欄で取り除かれるかは確かめていないので、ここで空白に置き換える。
+            val name = displayName.replace(NEWLINE, " ").trim()
+            if (name.isEmpty()) return RenameBoardResult.EmptyName
+            return try {
+                boardStore.rename(url, name)
+                RenameBoardResult.Renamed
+            } catch (_: SQLiteException) {
+                RenameBoardResult.SaveFailed
+            }
+        }
+
+        override suspend fun deleteBoard(
+            url: String,
+            deleteData: Boolean,
+        ): DeleteBoardResult {
+            // ディレクトリの名前は、一覧から消す前に決める。読めないときは、どちらも消さない。
+            val directoryName =
+                if (deleteData) {
+                    (BoardUrl.parse(url) as? BoardUrlResult.Valid)?.board?.directoryName ?: return DeleteBoardResult.Failed
+                } else {
+                    null
+                }
+            try {
+                boardStore.delete(url)
+            } catch (_: SQLiteException) {
+                return DeleteBoardResult.Failed
+            }
+            if (directoryName == null) return DeleteBoardResult.Deleted
+            return try {
+                boardFileStore.deleteBoardDirectory(directoryName)
+                DeleteBoardResult.Deleted
+            } catch (_: IOException) {
+                DeleteBoardResult.DataNotDeleted
+            }
+        }
+
         private companion object {
             // SETTING.TXT として十分に大きく、巨大な応答でメモリを使い切らない値として、1 MiB を上限にする。
             const val MAX_SETTING_BYTES = 1024 * 1024
+            val NEWLINE = Regex("\r\n|\r|\n")
         }
     }

@@ -1,11 +1,17 @@
 package io.github.tenth151151.aathreadviewer.data
 
+import androidx.sqlite.SQLiteException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 
-/** 板をメモリに持つ板の保存。同じ URL の板を足そうとすると、本物と同じく足さずに false を返す。 */
+/**
+ * 板をメモリに持つ板の保存。同じ URL の板を足そうとすると、本物と同じく足さずに false を返す。
+ * [renameError] と [deleteError] を渡すと、それぞれの操作が、板を変えずにその例外を投げる。
+ */
 class FakeBoardStore(
     initial: List<Board> = emptyList(),
+    private val renameError: SQLiteException? = null,
+    private val deleteError: SQLiteException? = null,
 ) : BoardStore {
     private val boards = MutableStateFlow(initial)
 
@@ -15,5 +21,18 @@ class FakeBoardStore(
         if (boards.value.any { it.url == board.url }) return false
         boards.value += board
         return true
+    }
+
+    override suspend fun rename(
+        url: String,
+        displayName: String,
+    ) {
+        renameError?.let { throw it }
+        boards.value = boards.value.map { if (it.url == url) it.copy(displayName = displayName) else it }
+    }
+
+    override suspend fun delete(url: String) {
+        deleteError?.let { throw it }
+        boards.value = boards.value.filter { it.url != url }
     }
 }

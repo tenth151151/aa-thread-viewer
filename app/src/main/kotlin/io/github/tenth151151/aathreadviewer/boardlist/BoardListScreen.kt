@@ -4,13 +4,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -30,9 +33,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -54,6 +59,12 @@ fun BoardListScreen(
         onOpenAddDialog = viewModel::openAddDialog,
         onCloseAddDialog = viewModel::closeAddDialog,
         onAddBoard = viewModel::addBoard,
+        onOpenRenameDialog = viewModel::openRenameDialog,
+        onCloseRenameDialog = viewModel::closeRenameDialog,
+        onRenameBoard = viewModel::renameBoard,
+        onOpenDeleteDialog = viewModel::openDeleteDialog,
+        onCloseDeleteDialog = viewModel::closeDeleteDialog,
+        onDeleteBoard = viewModel::deleteBoard,
         onOpenDat = onOpenDat,
         modifier = modifier,
     )
@@ -66,6 +77,12 @@ fun BoardListContent(
     onOpenAddDialog: () -> Unit,
     onCloseAddDialog: () -> Unit,
     onAddBoard: (String) -> Unit,
+    onOpenRenameDialog: (String, String) -> Unit,
+    onCloseRenameDialog: () -> Unit,
+    onRenameBoard: (String) -> Unit,
+    onOpenDeleteDialog: (String, String) -> Unit,
+    onCloseDeleteDialog: () -> Unit,
+    onDeleteBoard: (Boolean) -> Unit,
     onOpenDat: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -101,7 +118,11 @@ fun BoardListContent(
                     if (boards.boards.isEmpty()) {
                         EmptyGuide(onOpenAddDialog = onOpenAddDialog, modifier = Modifier.align(Alignment.Center))
                     } else {
-                        BoardList(boards.boards)
+                        BoardList(
+                            boards = boards.boards,
+                            onRename = onOpenRenameDialog,
+                            onDelete = onOpenDeleteDialog,
+                        )
                     }
                 }
             }
@@ -110,6 +131,14 @@ fun BoardListContent(
 
     uiState.addDialog?.let { dialog ->
         AddBoardDialog(state = dialog, onDismiss = onCloseAddDialog, onAddBoard = onAddBoard)
+    }
+
+    uiState.renameDialog?.let { dialog ->
+        RenameBoardDialog(state = dialog, onDismiss = onCloseRenameDialog, onRename = onRenameBoard)
+    }
+
+    uiState.deleteDialog?.let { dialog ->
+        DeleteBoardDialog(state = dialog, onDismiss = onCloseDeleteDialog, onDelete = onDeleteBoard)
     }
 }
 
@@ -162,6 +191,8 @@ private val BoardListBottomPadding = 88.dp
 @Composable
 private fun BoardList(
     boards: List<Board>,
+    onRename: (String, String) -> Unit,
+    onDelete: (String, String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -169,9 +200,24 @@ private fun BoardList(
         contentPadding = PaddingValues(bottom = BoardListBottomPadding),
     ) {
         items(boards, key = { it.url }) { board ->
-            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-                Text(text = board.displayName, style = MaterialTheme.typography.titleMedium)
-                Text(text = board.url, style = MaterialTheme.typography.bodySmall)
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = board.displayName,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(text = board.url, style = MaterialTheme.typography.bodySmall)
+                }
+                BoardRowMenu(
+                    board = board,
+                    onRename = { onRename(board.url, board.displayName) },
+                    onDelete = { onDelete(board.url, board.displayName) },
+                )
             }
         }
     }
@@ -222,10 +268,161 @@ private fun AddBoardDialog(
     )
 }
 
+@Composable
+private fun BoardRowMenu(
+    board: Board,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    // 開け閉めは UI 要素の状態なので、Composable に持つ。
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    Box {
+        val menuDescription = stringResource(R.string.board_list_row_menu, board.displayName)
+        TextButton(
+            onClick = { expanded = true },
+            modifier = Modifier.semantics { contentDescription = menuDescription },
+        ) {
+            Text(text = stringResource(R.string.board_list_row_menu_icon))
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(
+                text = { Text(text = stringResource(R.string.board_list_rename)) },
+                onClick = {
+                    expanded = false
+                    onRename()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(text = stringResource(R.string.board_list_delete)) },
+                onClick = {
+                    expanded = false
+                    onDelete()
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun RenameBoardDialog(
+    state: RenameBoardDialogState,
+    onDismiss: () -> Unit,
+    onRename: (String) -> Unit,
+) {
+    // 入れている表示名の文字は、UI 要素の状態なので、Composable に持つ。初期値は、開いたときの表示名。
+    var input by rememberSaveable { mutableStateOf(state.displayName) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.rename_board_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { input = it },
+                    label = { Text(text = stringResource(R.string.rename_board_label)) },
+                    singleLine = true,
+                    isError = state.failure != null,
+                )
+                state.failure?.let {
+                    Text(
+                        text = stringResource(renameFailureMessage(it)),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                if (state.isRenaming) {
+                    CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onRename(input) }, enabled = !state.isRenaming && input.trim().isNotEmpty()) {
+                Text(text = stringResource(R.string.rename_board_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !state.isRenaming) {
+                Text(text = stringResource(R.string.rename_board_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun DeleteBoardDialog(
+    state: DeleteBoardDialogState,
+    onDismiss: () -> Unit,
+    onDelete: (Boolean) -> Unit,
+) {
+    if (state.failure == DeleteBoardFailure.DataNotDeleted) {
+        // 板はもう消えている。そのことを知らせて閉じるだけにする。
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text(text = stringResource(R.string.delete_board_title)) },
+            text = { Text(text = stringResource(deleteFailureMessage(DeleteBoardFailure.DataNotDeleted))) },
+            confirmButton = {
+                TextButton(onClick = onDismiss) {
+                    Text(text = stringResource(R.string.delete_board_close))
+                }
+            },
+        )
+        return
+    }
+    // チェックは UI 要素の状態なので、Composable に持つ。最初は外しておく。
+    var deleteData by rememberSaveable { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.delete_board_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(text = stringResource(R.string.delete_board_message, state.displayName))
+                Row(
+                    modifier =
+                        Modifier.toggleable(
+                            value = deleteData,
+                            enabled = !state.isDeleting,
+                            role = Role.Checkbox,
+                            onValueChange = { deleteData = it },
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(checked = deleteData, onCheckedChange = null, enabled = !state.isDeleting)
+                    Text(text = stringResource(R.string.delete_board_with_data), modifier = Modifier.padding(start = 8.dp))
+                }
+                state.failure?.let {
+                    Text(
+                        text = stringResource(deleteFailureMessage(it)),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                if (state.isDeleting) {
+                    CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onDelete(deleteData) }, enabled = !state.isDeleting) {
+                Text(text = stringResource(R.string.delete_board_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !state.isDeleting) {
+                Text(text = stringResource(R.string.delete_board_cancel))
+            }
+        },
+    )
+}
+
 private val previewBoards =
     listOf(
         Board("https://example.com/a/", "Sample board A", BoardType.ZeroChannelPlus),
         Board("https://example.com/b/", "Sample board B", BoardType.ZeroChannelPlus),
+        Board(
+            "https://example.com/c/",
+            "A very long board display name that does not fit on a single line of the board list row",
+            BoardType.ZeroChannelPlus,
+        ),
     )
 
 @Preview(showBackground = true)
@@ -237,6 +434,12 @@ private fun BoardListContentPreview() {
             onOpenAddDialog = {},
             onCloseAddDialog = {},
             onAddBoard = {},
+            onOpenRenameDialog = { _, _ -> },
+            onCloseRenameDialog = {},
+            onRenameBoard = {},
+            onOpenDeleteDialog = { _, _ -> },
+            onCloseDeleteDialog = {},
+            onDeleteBoard = {},
             onOpenDat = {},
         )
     }
@@ -251,6 +454,12 @@ private fun BoardListContentEmptyPreview() {
             onOpenAddDialog = {},
             onCloseAddDialog = {},
             onAddBoard = {},
+            onOpenRenameDialog = { _, _ -> },
+            onCloseRenameDialog = {},
+            onRenameBoard = {},
+            onOpenDeleteDialog = { _, _ -> },
+            onCloseDeleteDialog = {},
+            onDeleteBoard = {},
             onOpenDat = {},
         )
     }
@@ -265,6 +474,12 @@ private fun BoardListContentLoadingPreview() {
             onOpenAddDialog = {},
             onCloseAddDialog = {},
             onAddBoard = {},
+            onOpenRenameDialog = { _, _ -> },
+            onCloseRenameDialog = {},
+            onRenameBoard = {},
+            onOpenDeleteDialog = { _, _ -> },
+            onCloseDeleteDialog = {},
+            onDeleteBoard = {},
             onOpenDat = {},
         )
     }
@@ -279,6 +494,12 @@ private fun BoardListContentLoadFailedPreview() {
             onOpenAddDialog = {},
             onCloseAddDialog = {},
             onAddBoard = {},
+            onOpenRenameDialog = { _, _ -> },
+            onCloseRenameDialog = {},
+            onRenameBoard = {},
+            onOpenDeleteDialog = { _, _ -> },
+            onCloseDeleteDialog = {},
+            onDeleteBoard = {},
             onOpenDat = {},
         )
     }
@@ -297,6 +518,12 @@ private fun BoardListContentAddingPreview() {
             onOpenAddDialog = {},
             onCloseAddDialog = {},
             onAddBoard = {},
+            onOpenRenameDialog = { _, _ -> },
+            onCloseRenameDialog = {},
+            onRenameBoard = {},
+            onOpenDeleteDialog = { _, _ -> },
+            onCloseDeleteDialog = {},
+            onDeleteBoard = {},
             onOpenDat = {},
         )
     }
@@ -315,6 +542,190 @@ private fun BoardListContentAddFailedPreview() {
             onOpenAddDialog = {},
             onCloseAddDialog = {},
             onAddBoard = {},
+            onOpenRenameDialog = { _, _ -> },
+            onCloseRenameDialog = {},
+            onRenameBoard = {},
+            onOpenDeleteDialog = { _, _ -> },
+            onCloseDeleteDialog = {},
+            onDeleteBoard = {},
+            onOpenDat = {},
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun BoardListContentRenamingPreview() {
+    AAThreadViewerTheme {
+        BoardListContent(
+            uiState =
+                BoardListUiState(
+                    boards = BoardListState.Loaded(previewBoards),
+                    renameDialog = RenameBoardDialogState("https://example.com/a/", "Sample board A"),
+                ),
+            onOpenAddDialog = {},
+            onCloseAddDialog = {},
+            onAddBoard = {},
+            onOpenRenameDialog = { _, _ -> },
+            onCloseRenameDialog = {},
+            onRenameBoard = {},
+            onOpenDeleteDialog = { _, _ -> },
+            onCloseDeleteDialog = {},
+            onDeleteBoard = {},
+            onOpenDat = {},
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun BoardListContentRenameFailedPreview() {
+    AAThreadViewerTheme {
+        BoardListContent(
+            uiState =
+                BoardListUiState(
+                    boards = BoardListState.Loaded(previewBoards),
+                    renameDialog =
+                        RenameBoardDialogState(
+                            "https://example.com/a/",
+                            "Sample board A",
+                            failure = RenameBoardFailure.SaveFailed,
+                        ),
+                ),
+            onOpenAddDialog = {},
+            onCloseAddDialog = {},
+            onAddBoard = {},
+            onOpenRenameDialog = { _, _ -> },
+            onCloseRenameDialog = {},
+            onRenameBoard = {},
+            onOpenDeleteDialog = { _, _ -> },
+            onCloseDeleteDialog = {},
+            onDeleteBoard = {},
+            onOpenDat = {},
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun BoardListContentRenameSavingPreview() {
+    AAThreadViewerTheme {
+        BoardListContent(
+            uiState =
+                BoardListUiState(
+                    boards = BoardListState.Loaded(previewBoards),
+                    renameDialog = RenameBoardDialogState("https://example.com/a/", "Sample board A", isRenaming = true),
+                ),
+            onOpenAddDialog = {},
+            onCloseAddDialog = {},
+            onAddBoard = {},
+            onOpenRenameDialog = { _, _ -> },
+            onCloseRenameDialog = {},
+            onRenameBoard = {},
+            onOpenDeleteDialog = { _, _ -> },
+            onCloseDeleteDialog = {},
+            onDeleteBoard = {},
+            onOpenDat = {},
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun BoardListContentDeletingPreview() {
+    AAThreadViewerTheme {
+        BoardListContent(
+            uiState =
+                BoardListUiState(
+                    boards = BoardListState.Loaded(previewBoards),
+                    deleteDialog = DeleteBoardDialogState("https://example.com/a/", "Sample board A"),
+                ),
+            onOpenAddDialog = {},
+            onCloseAddDialog = {},
+            onAddBoard = {},
+            onOpenRenameDialog = { _, _ -> },
+            onCloseRenameDialog = {},
+            onRenameBoard = {},
+            onOpenDeleteDialog = { _, _ -> },
+            onCloseDeleteDialog = {},
+            onDeleteBoard = {},
+            onOpenDat = {},
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun BoardListContentDeleteInProgressPreview() {
+    AAThreadViewerTheme {
+        BoardListContent(
+            uiState =
+                BoardListUiState(
+                    boards = BoardListState.Loaded(previewBoards),
+                    deleteDialog = DeleteBoardDialogState("https://example.com/a/", "Sample board A", isDeleting = true),
+                ),
+            onOpenAddDialog = {},
+            onCloseAddDialog = {},
+            onAddBoard = {},
+            onOpenRenameDialog = { _, _ -> },
+            onCloseRenameDialog = {},
+            onRenameBoard = {},
+            onOpenDeleteDialog = { _, _ -> },
+            onCloseDeleteDialog = {},
+            onDeleteBoard = {},
+            onOpenDat = {},
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun BoardListContentDeleteFailedPreview() {
+    AAThreadViewerTheme {
+        BoardListContent(
+            uiState =
+                BoardListUiState(
+                    boards = BoardListState.Loaded(previewBoards),
+                    deleteDialog = DeleteBoardDialogState("https://example.com/a/", "Sample board A", failure = DeleteBoardFailure.Failed),
+                ),
+            onOpenAddDialog = {},
+            onCloseAddDialog = {},
+            onAddBoard = {},
+            onOpenRenameDialog = { _, _ -> },
+            onCloseRenameDialog = {},
+            onRenameBoard = {},
+            onOpenDeleteDialog = { _, _ -> },
+            onCloseDeleteDialog = {},
+            onDeleteBoard = {},
+            onOpenDat = {},
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun BoardListContentDataNotDeletedPreview() {
+    AAThreadViewerTheme {
+        BoardListContent(
+            uiState =
+                BoardListUiState(
+                    boards = BoardListState.Loaded(previewBoards),
+                    deleteDialog =
+                        DeleteBoardDialogState(
+                            "https://example.com/a/",
+                            "Sample board A",
+                            failure = DeleteBoardFailure.DataNotDeleted,
+                        ),
+                ),
+            onOpenAddDialog = {},
+            onCloseAddDialog = {},
+            onAddBoard = {},
+            onOpenRenameDialog = { _, _ -> },
+            onCloseRenameDialog = {},
+            onRenameBoard = {},
+            onOpenDeleteDialog = { _, _ -> },
+            onCloseDeleteDialog = {},
+            onDeleteBoard = {},
             onOpenDat = {},
         )
     }

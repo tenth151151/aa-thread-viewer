@@ -21,6 +21,17 @@ class RoomBoardStore
         override suspend fun insert(board: Board): Boolean =
             dao.insert(BoardEntity(board.url, board.displayName, board.type)) != INSERT_IGNORED
 
+        override suspend fun rename(
+            url: String,
+            displayName: String,
+        ) {
+            dao.rename(url, displayName)
+        }
+
+        override suspend fun delete(url: String) {
+            dao.delete(url)
+        }
+
         private companion object {
             // 同じ URL があって足さなかった挿入が返す値 (BoardDao.insert の IGNORE)。
             const val INSERT_IGNORED = -1L

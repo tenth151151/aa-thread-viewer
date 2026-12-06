@@ -9,4 +9,13 @@ interface BoardStore {
 
     /** 板を足して true を返す。同じ URL の板がすでにあるときは、足さずに false を返す。 */
     suspend fun insert(board: Board): Boolean
+
+    /** URL が [url] の板の表示名を [displayName] に変える。その板がなければ何もしない。 */
+    suspend fun rename(
+        url: String,
+        displayName: String,
+    )
+
+    /** URL が [url] の板を、一覧から消す。その板がなければ何もしない。板のファイルには触れない。 */
+    suspend fun delete(url: String)
 }

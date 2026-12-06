@@ -19,6 +19,24 @@ interface BoardRepository {
      * 足さなかったときの理由は、[AddBoardResult] で返す。
      */
     suspend fun addBoard(input: String): AddBoardResult
+
+    /**
+     * URL が [url] の板の表示名を、[displayName] の改行 (`\r\n`、`\r`、`\n`) をそれぞれ半角の空白 1 つに置き換え、前後の空白を削ったものに変える。
+     * 削ったあとが空のときは、変えずに [RenameBoardResult.EmptyName] を返す。
+     */
+    suspend fun renameBoard(
+        url: String,
+        displayName: String,
+    ): RenameBoardResult
+
+    /**
+     * URL が [url] の板を、一覧から消す。[deleteData] が true のときは、板のディレクトリ (取得済みのデータ) も消す。
+     * 板の一覧を先に消し、そのあとでディレクトリを消す。結果は [DeleteBoardResult] で返す。
+     */
+    suspend fun deleteBoard(
+        url: String,
+        deleteData: Boolean,
+    ): DeleteBoardResult
 }
 
 /** 板を足した結果。画面が、利用者に違う文で知らせるために分ける。 */
@@ -37,4 +55,28 @@ sealed interface AddBoardResult {
 
     /** 板のファイルか、板の一覧を、保存できなかった、または読めなかった。足していない。 */
     data object SaveFailed : AddBoardResult
+}
+
+/** 板の表示名を変えた結果。画面が、利用者に違う文で知らせるために分ける。 */
+sealed interface RenameBoardResult {
+    /** 表示名を変えた。 */
+    data object Renamed : RenameBoardResult
+
+    /** 前後の空白を削ったあとが空だった。変えていない。 */
+    data object EmptyName : RenameBoardResult
+
+    /** 板の一覧に保存できなかった。変えていない。 */
+    data object SaveFailed : RenameBoardResult
+}
+
+/** 板を消した結果。画面が、利用者に違う文で知らせるために分ける。 */
+sealed interface DeleteBoardResult {
+    /** 板を消した。データも消すよう頼まれたときは、ディレクトリも消した。 */
+    data object Deleted : DeleteBoardResult
+
+    /** 板は一覧から消したが、取得済みのデータ (ディレクトリ) を消せなかった。 */
+    data object DataNotDeleted : DeleteBoardResult
+
+    /** 板を消せなかった。板の一覧もディレクトリも、変えていない。 */
+    data object Failed : DeleteBoardResult
 }
