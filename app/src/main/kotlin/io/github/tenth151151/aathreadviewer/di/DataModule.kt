@@ -15,11 +15,13 @@ import io.github.tenth151151.aathreadviewer.data.BoardType
 import io.github.tenth151151.aathreadviewer.data.ContentResolverDatSource
 import io.github.tenth151151.aathreadviewer.data.DatSource
 import io.github.tenth151151.aathreadviewer.data.DefaultBoardRepository
+import io.github.tenth151151.aathreadviewer.data.DefaultThreadListRepository
 import io.github.tenth151151.aathreadviewer.data.DefaultThreadRepository
 import io.github.tenth151151.aathreadviewer.data.FileBoardFileStore
 import io.github.tenth151151.aathreadviewer.data.HttpSource
 import io.github.tenth151151.aathreadviewer.data.OkHttpSource
 import io.github.tenth151151.aathreadviewer.data.RoomBoardStore
+import io.github.tenth151151.aathreadviewer.data.ThreadListRepository
 import io.github.tenth151151.aathreadviewer.data.ThreadRepository
 import java.io.File
 
@@ -43,6 +45,9 @@ abstract class DataModule {
 
     @Binds
     abstract fun bindsBoardFileStore(boardFileStore: FileBoardFileStore): BoardFileStore
+
+    @Binds
+    abstract fun bindsThreadListRepository(repository: DefaultThreadListRepository): ThreadListRepository
 
     companion object {
         @Provides

@@ -1,13 +1,11 @@
 package io.github.tenth151151.aathreadviewer.dat
 
-import org.apache.commons.text.StringEscapeUtils
 import java.io.Reader
 
 object DatParser {
     private const val SEPARATOR = "<>"
     private const val MIN_FIELD_COUNT = 4
     private const val TITLE_INDEX = 4
-    private val TAG = Regex("<[^>]*>")
 
     private const val READ_BUFFER_SIZE = 8 * 1024
 
@@ -119,14 +117,7 @@ object DatParser {
             .replace(" <br>", "<br>")
             .replace("<br> ", "<br>")
 
-    private fun stripTags(raw: String): String = raw.replace(TAG, "")
+    private fun stripTags(raw: String): String = DatText.stripTags(raw)
 
-    // 文字参照は、タグを外したあとに戻す。先に戻すと、&lt;b&gt; が <b> になり、タグとして消える。
-    // 範囲を超えた数値の文字参照では例外が出るため、その欄は文字参照を戻さずに残す。
-    private fun unescape(raw: String): String =
-        try {
-            StringEscapeUtils.unescapeHtml4(raw)
-        } catch (_: IllegalArgumentException) {
-            raw
-        }
+    private fun unescape(raw: String): String = DatText.unescape(raw)
 }

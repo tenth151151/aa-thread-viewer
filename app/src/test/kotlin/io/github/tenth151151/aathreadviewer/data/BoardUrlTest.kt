@@ -134,6 +134,12 @@ class BoardUrlTest {
     }
 
     @Test
+    fun `subject_txtのURLは、そろえたURLの後ろにsubject_txtを付けたものになる`() {
+        assertEquals("https://example.com/b/subject.txt", board("https://example.com/b/index.html").subjectUrl)
+        assertEquals("https://example.com:8443/b/c/subject.txt", board("https://Example.com:8443/b/c").subjectUrl)
+    }
+
+    @Test
     fun `最後のディレクトリ名は、そろえたURLの最後のセグメントになる`() {
         assertEquals("b", board("https://example.com/b/index.html").lastDirectoryName)
         assertEquals("c", board("https://example.com/b/c/").lastDirectoryName)

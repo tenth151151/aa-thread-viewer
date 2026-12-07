@@ -38,4 +38,15 @@
     <string name="thread_untitled">タイトルなし</string>
     <string name="thread_post_header">%1$d  %2$s  %3$s</string>
     <string name="thread_unreadable_post">%1$d  このレスは読めませんでした。</string>
+    <string name="thread_list_error_fetch_failed">スレッド一覧を取れませんでした。</string>
+    <string name="thread_list_error_too_large">スレッド一覧が大きすぎます。</string>
+    <string name="thread_list_error_unreadable">スレッド一覧として読めませんでした。</string>
+    <string name="thread_list_error_empty_response">スレッド一覧が空で返りました。</string>
+    <string name="thread_list_save_failed">一覧は取れましたが、保存できませんでした。</string>
+    <string name="thread_list_menu">メニュー</string>
+    <string name="thread_list_menu_icon">⋮</string>
+    <string name="thread_list_refresh">取り直す</string>
+    <string name="thread_list_empty">スレッドがありません。</string>
+    <string name="thread_list_response_count">%1$d レス</string>
+    <string name="thread_list_refresh_failed">取り直せませんでした。%1$s</string>
 </resources>
