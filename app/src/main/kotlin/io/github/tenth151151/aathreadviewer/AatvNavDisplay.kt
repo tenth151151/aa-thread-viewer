@@ -16,6 +16,9 @@ import io.github.tenth151151.aathreadviewer.boardlist.BoardListViewModel
 import io.github.tenth151151.aathreadviewer.thread.ThreadKey
 import io.github.tenth151151.aathreadviewer.thread.ThreadScreen
 import io.github.tenth151151.aathreadviewer.thread.ThreadViewModel
+import io.github.tenth151151.aathreadviewer.threadlist.ThreadListKey
+import io.github.tenth151151.aathreadviewer.threadlist.ThreadListScreen
+import io.github.tenth151151.aathreadviewer.threadlist.ThreadListViewModel
 
 @Composable
 fun AatvNavDisplay(modifier: Modifier = Modifier) {
@@ -48,6 +51,19 @@ fun AatvNavDisplay(modifier: Modifier = Modifier) {
                             // dat には決まった MIME タイプがなく、ファイルを渡すアプリによって値が変わるので、すべてのファイルを選べるようにする。
                             openDat.launch(arrayOf("*/*"))
                         },
+                        onOpenBoard = { url, displayName ->
+                            // 画面の切り替えの途中も板の行を押せるので、続けて押されても、スレッド一覧を重ねて積まない。
+                            backStack.pushThreadList(ThreadListKey(url, displayName))
+                        },
+                    )
+                }
+                entry<ThreadListKey> { key ->
+                    ThreadListScreen(
+                        viewModel =
+                            hiltViewModel<ThreadListViewModel, ThreadListViewModel.Factory>(
+                                creationCallback = { it.create(key.boardUrl) },
+                            ),
+                        displayName = key.displayName,
                     )
                 }
                 entry<ThreadKey> { key ->

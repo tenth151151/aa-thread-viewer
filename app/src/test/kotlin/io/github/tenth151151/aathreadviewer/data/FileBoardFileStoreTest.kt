@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -96,6 +97,131 @@ class FileBoardFileStoreTest {
 
             assertTrue(deferred.isCompleted)
             assertEquals("new", File(folder.root, "example.com~test/SETTING.TXT").readText())
+        }
+
+    @Test
+    fun `subject_txtを、板のディレクトリの下に、渡したバイトのまま保存し、読むと同じバイトが返る`() =
+        runTest {
+            val bytes = byteArrayOf(0x31, 0x2e, 0x64, 0x61, 0x74, 0x3c, 0x3e, 0x82.toByte(), 0xa0.toByte(), 0x0a)
+
+            store().saveSubject("example.com~test", bytes)
+
+            assertArrayEquals(bytes, File(folder.root, "example.com~test/subject.txt").readBytes())
+            assertArrayEquals(bytes, store().readSubject("example.com~test"))
+        }
+
+    @Test
+    fun `subject_txtの保存は、SETTING_TXTを変えず、SETTING_TXTの保存は、subject_txtを変えない`() =
+        runTest {
+            store().saveSetting("example.com~test", "setting".toByteArray())
+            store().saveSubject("example.com~test", "subject".toByteArray())
+            store().saveSetting("example.com~test", "setting2".toByteArray())
+
+            assertEquals("setting2", File(folder.root, "example.com~test/SETTING.TXT").readText())
+            assertEquals("subject", File(folder.root, "example.com~test/subject.txt").readText())
+            assertEquals(listOf("SETTING.TXT", "subject.txt"), File(folder.root, "example.com~test").list()!!.sorted())
+        }
+
+    @Test
+    fun `subject_txtがないときは、読むとnullを返す`() =
+        runTest {
+            assertNull(store().readSubject("example.com~test"))
+
+            folder.newFolder("example.com~test")
+
+            assertNull(store().readSubject("example.com~test"))
+        }
+
+    @Test
+    fun `subject_txtが空のファイルのときは、空のバイト列を返す`() =
+        runTest {
+            store().saveSubject("example.com~test", ByteArray(0))
+
+            assertArrayEquals(ByteArray(0), store().readSubject("example.com~test"))
+        }
+
+    @Test
+    fun `subject_txtがディレクトリで読めないときは、IOExceptionを投げる`() =
+        runTest {
+            File(folder.newFolder("example.com~test"), "subject.txt").mkdir()
+
+            val result = runCatching { store().readSubject("example.com~test") }
+
+            assertTrue(result.exceptionOrNull() is IOException)
+        }
+
+    @Test
+    fun `subject_txtの置き換え先がディレクトリで移せないときは、IOExceptionを投げて、一時ファイルを残さない`() =
+        runTest {
+            val directory = folder.newFolder("example.com~test")
+            val blocker = File(directory, "subject.txt")
+            blocker.mkdir()
+            File(blocker, "child").writeText("x")
+
+            val result = runCatching { store().saveSubject("example.com~test", "new".toByteArray()) }
+
+            assertTrue(result.exceptionOrNull() is IOException)
+            assertEquals(listOf("subject.txt"), directory.list()!!.toList())
+        }
+
+    // setWritable(false) は、root で動かすと書き込みを止められないので、このテストは root では成り立たない。CI (ubuntu-latest) は非 root で動く。
+    @Test
+    fun `subject_txtの置き換えに失敗したときは、前のファイルも、ディレクトリの中身も変えない`() =
+        runTest {
+            val directory = folder.newFolder("example.com~test")
+            File(directory, "subject.txt").writeText("old")
+            assertTrue(directory.setWritable(false))
+            try {
+                val result = runCatching { store().saveSubject("example.com~test", "new".toByteArray()) }
+
+                assertTrue(result.exceptionOrNull() is IOException)
+            } finally {
+                directory.setWritable(true)
+            }
+            assertEquals("old", File(directory, "subject.txt").readText())
+            assertEquals(listOf("subject.txt"), directory.list()!!.toList())
+        }
+
+    @Test
+    fun `subject_txtの保存と読み込みは、渡されたディスパッチャーに切り替えてから行う`() =
+        runTest {
+            val directory = folder.newFolder("example.com~test")
+            File(directory, "subject.txt").writeText("old")
+            val dispatcher = ManualDispatcher()
+            val store = FileBoardFileStore(folder.root, dispatcher)
+            val reading = async { store.readSubject("example.com~test") }
+            val saving = async { store.saveSubject("example.com~test", "new".toByteArray()) }
+            advanceUntilIdle()
+            try {
+                assertFalse(saving.isCompleted)
+                assertFalse(reading.isCompleted)
+                assertEquals("old", File(directory, "subject.txt").readText())
+            } finally {
+                dispatcher.runAll()
+            }
+            advanceUntilIdle()
+
+            assertTrue(saving.isCompleted)
+            assertArrayEquals("old".toByteArray(), reading.await())
+            assertEquals("new", File(directory, "subject.txt").readText())
+        }
+
+    @Test
+    fun `保存が実行される前に取り消されたときは、何も書かず、前のsubject_txtも変えない`() =
+        runTest {
+            val directory = folder.newFolder("example.com~test")
+            File(directory, "subject.txt").writeText("old")
+            val dispatcher = ManualDispatcher()
+            val store = FileBoardFileStore(folder.root, dispatcher)
+            val saving = async { store.saveSubject("example.com~test", "new".toByteArray()) }
+            advanceUntilIdle()
+            saving.cancel()
+            dispatcher.runAll()
+            advanceUntilIdle()
+
+            assertTrue(saving.isCancelled)
+            assertEquals("old", File(directory, "subject.txt").readText())
+            assertEquals(listOf("subject.txt"), directory.list()!!.toList())
         }
 
     private fun File.writeBoard(

@@ -1,5 +1,6 @@
 package io.github.tenth151151.aathreadviewer.boardlist
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,10 +51,11 @@ import io.github.tenth151151.aathreadviewer.ui.theme.AAThreadViewerTheme
 fun BoardListScreen(
     viewModel: BoardListViewModel,
     onOpenDat: () -> Unit,
+    onOpenBoard: (url: String, displayName: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    // dat を開く操作は、Activity の仕組みを開くので、ViewModel を通さずにそのまま渡す。
+    // dat を開く操作と、板を開く画面の切り替えは、ViewModel を通さずにそのまま渡す。
     BoardListContent(
         uiState = uiState,
         onOpenAddDialog = viewModel::openAddDialog,
@@ -66,6 +68,7 @@ fun BoardListScreen(
         onCloseDeleteDialog = viewModel::closeDeleteDialog,
         onDeleteBoard = viewModel::deleteBoard,
         onOpenDat = onOpenDat,
+        onOpenBoard = onOpenBoard,
         modifier = modifier,
     )
 }
@@ -84,6 +87,7 @@ fun BoardListContent(
     onCloseDeleteDialog: () -> Unit,
     onDeleteBoard: (Boolean) -> Unit,
     onOpenDat: () -> Unit,
+    onOpenBoard: (url: String, displayName: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
@@ -122,6 +126,7 @@ fun BoardListContent(
                             boards = boards.boards,
                             onRename = onOpenRenameDialog,
                             onDelete = onOpenDeleteDialog,
+                            onOpen = onOpenBoard,
                         )
                     }
                 }
@@ -193,6 +198,7 @@ private fun BoardList(
     boards: List<Board>,
     onRename: (String, String) -> Unit,
     onDelete: (String, String) -> Unit,
+    onOpen: (String, String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -201,10 +207,17 @@ private fun BoardList(
     ) {
         items(boards, key = { it.url }) { board ->
             Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 4.dp, bottom = 4.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                // 押せるのは、文字の部分だけにする。右のメニューのボタンは、押せる範囲が重ならない。
+                Column(
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .clickable { onOpen(board.url, board.displayName) }
+                            .padding(start = 16.dp, top = 4.dp, bottom = 4.dp),
+                ) {
                     Text(
                         text = board.displayName,
                         style = MaterialTheme.typography.titleMedium,
@@ -441,6 +454,7 @@ private fun BoardListContentPreview() {
             onCloseDeleteDialog = {},
             onDeleteBoard = {},
             onOpenDat = {},
+            onOpenBoard = { _, _ -> },
         )
     }
 }
@@ -461,6 +475,7 @@ private fun BoardListContentEmptyPreview() {
             onCloseDeleteDialog = {},
             onDeleteBoard = {},
             onOpenDat = {},
+            onOpenBoard = { _, _ -> },
         )
     }
 }
@@ -481,6 +496,7 @@ private fun BoardListContentLoadingPreview() {
             onCloseDeleteDialog = {},
             onDeleteBoard = {},
             onOpenDat = {},
+            onOpenBoard = { _, _ -> },
         )
     }
 }
@@ -501,6 +517,7 @@ private fun BoardListContentLoadFailedPreview() {
             onCloseDeleteDialog = {},
             onDeleteBoard = {},
             onOpenDat = {},
+            onOpenBoard = { _, _ -> },
         )
     }
 }
@@ -525,6 +542,7 @@ private fun BoardListContentAddingPreview() {
             onCloseDeleteDialog = {},
             onDeleteBoard = {},
             onOpenDat = {},
+            onOpenBoard = { _, _ -> },
         )
     }
 }
@@ -549,6 +567,7 @@ private fun BoardListContentAddFailedPreview() {
             onCloseDeleteDialog = {},
             onDeleteBoard = {},
             onOpenDat = {},
+            onOpenBoard = { _, _ -> },
         )
     }
 }
@@ -573,6 +592,7 @@ private fun BoardListContentRenamingPreview() {
             onCloseDeleteDialog = {},
             onDeleteBoard = {},
             onOpenDat = {},
+            onOpenBoard = { _, _ -> },
         )
     }
 }
@@ -602,6 +622,7 @@ private fun BoardListContentRenameFailedPreview() {
             onCloseDeleteDialog = {},
             onDeleteBoard = {},
             onOpenDat = {},
+            onOpenBoard = { _, _ -> },
         )
     }
 }
@@ -626,6 +647,7 @@ private fun BoardListContentRenameSavingPreview() {
             onCloseDeleteDialog = {},
             onDeleteBoard = {},
             onOpenDat = {},
+            onOpenBoard = { _, _ -> },
         )
     }
 }
@@ -650,6 +672,7 @@ private fun BoardListContentDeletingPreview() {
             onCloseDeleteDialog = {},
             onDeleteBoard = {},
             onOpenDat = {},
+            onOpenBoard = { _, _ -> },
         )
     }
 }
@@ -674,6 +697,7 @@ private fun BoardListContentDeleteInProgressPreview() {
             onCloseDeleteDialog = {},
             onDeleteBoard = {},
             onOpenDat = {},
+            onOpenBoard = { _, _ -> },
         )
     }
 }
@@ -698,6 +722,7 @@ private fun BoardListContentDeleteFailedPreview() {
             onCloseDeleteDialog = {},
             onDeleteBoard = {},
             onOpenDat = {},
+            onOpenBoard = { _, _ -> },
         )
     }
 }
@@ -727,6 +752,7 @@ private fun BoardListContentDataNotDeletedPreview() {
             onCloseDeleteDialog = {},
             onDeleteBoard = {},
             onOpenDat = {},
+            onOpenBoard = { _, _ -> },
         )
     }
 }

@@ -21,6 +21,7 @@ MVVM + UDF (単方向データフロー) で作ります。
     - 足している途中か (`isAdding`)、変えている途中か (`isRenaming`)、消している途中か (`isDeleting`) は、その処理が `viewModelScope` のコルーチンで動いています (`addBoard`、`renameBoard`、`deleteBoard`)。プロセスが作り直されると、このコルーチンは残らない (推論です。資料では確かめていません) ので、戻すと終わらない「足している途中」になります。戻した状態では、閉じる操作と実行する操作が、途中のときは何もせずに戻る (`BoardListViewModel.kt`) ので、ダイアログを閉じることも、もう一度実行することもできなくなります。
     - 足せなかった理由、変えられなかった理由、消せなかった理由は、もう一度操作すれば出し直せるためです。
   - 入れかけの URL と、入れかけの表示名と、板を消すダイアログの「取得済みのデータも削除する」のチェックは、ダイアログの中の `rememberSaveable` で保存します。チェックの初期値は、外した状態です。
+  - `ThreadListViewModel` (スレッド一覧) は、`SavedStateHandle` に何も保存せず、受け取りません。一覧は、保存した `subject.txt` から作り直せるためです。板の URL は、画面のキー (`ThreadListKey`) がバックスタックと一緒に戻るためです。
   - 確かめた事実: Android 17 のエミュレータで確かめました。板を足すダイアログを開いて URL を入れかけ、ホームで裏に回してから `am kill` し、最近使ったアプリから戻すと、ダイアログが開いた状態で、入れかけの URL が 1 回分だけ入って戻りました。板を足すダイアログで、開け閉めを保存しないと、ダイアログが閉じて戻り、次に開くと前の文字の後ろに入れた文字がつながりました。同じ手順で、表示名を変えるダイアログに名前を入れかけて戻すと、ダイアログが開いた状態で、入れかけの名前が 1 回分だけ入って戻りました。板を消すダイアログで「取得済みのデータも削除する」のチェックを入れて戻すと、ダイアログが開いた状態で、チェックが入ったまま戻りました。表示名を変えるダイアログと板を消すダイアログで確かめたのは、画面の部品の一覧 (`uiautomator dump`) の文字とチェックの状態です。戻したあとの見た目は、スクリーンショットでは確かめていません。
   - 単体テストは Hilt を使わず、値を入れた `SavedStateHandle` を ViewModel のコンストラクタに渡します。
   - 公式の ViewModel と `SavedStateHandle` のページが、ビジネスロジックで使う状態は ViewModel に持たせて `SavedStateHandle` で保存し、UI のロジックで使う状態は Compose の `rememberSaveable` で保存するとしているためです。同じページが、`SavedStateHandle` を受け取る ViewModel のテストは、必要な値を入れた `SavedStateHandle` を作って渡すとしています。公式の Hilt と Jetpack のページは、`@HiltViewModel` を付け、ViewModel のコンストラクタに `@Inject` を付けるとしています (例のコンストラクタが `SavedStateHandle` を受け取っています)。
@@ -175,7 +176,7 @@ Hilt を使い、コンストラクタ注入を守ります。
 - Repository とデータ源は、`data/` に置きます。掲示板のファイル (dat、`SETTING.TXT`、`subject.txt`) を取得したり保存したりするデータ源と Repository も `data/` に置き、`dat/` の解析を使います。
 - `dat/` には、掲示板のファイル (dat、`SETTING.TXT`、`subject.txt`) の解析 (`Reader` から読んで `Post` などを作る、取得や保存をしないコード) だけを置きます。
 - `dat/` と `ui/theme/` は、共通として今の場所に置きます。
-- `MainActivity` と、`NavDisplay` を出す `AatvNavDisplay`、`AatvApplication` は、ルートのパッケージに置きます。
+- `MainActivity` と、`NavDisplay` を出す `AatvNavDisplay`、`AatvApplication`、バックスタックの操作の関数 (`BackStack.kt`) は、ルートのパッケージに置きます。
 - Hilt の Module と、qualifier (`@Dispatcher`) は、`di/` に置きます。
 
 ルートのパッケージは `io.github.tenth151151.aathreadviewer` で、ファイルは `app/src/main/kotlin/` の下に置きます。次は、今のファイルの構成です。
@@ -184,6 +185,7 @@ Hilt を使い、コンストラクタ注入を守ります。
 io/github/tenth151151/aathreadviewer/
 ├── MainActivity.kt
 ├── AatvNavDisplay.kt       (NavDisplay と、画面のキーごとの画面の対応)
+├── BackStack.kt            (一番上がスレッド一覧なら、スレッド一覧を積まないバックスタックの操作)
 ├── AatvApplication.kt      (@HiltAndroidApp を付けた Application)
 ├── di/                     (Hilt の Module と qualifier)
 │   ├── DataModule.kt       (Repository とデータ源の @Binds、ContentResolver、BoardType、@BoardsDirectory の File の @Provides)
@@ -194,11 +196,14 @@ io/github/tenth151151/aathreadviewer/
 │   └── BoardsDirectory.kt  (板のデータのディレクトリを選ぶ qualifier)
 ├── dat/                    (掲示板のファイルの解析。Reader から読み、取得や保存はしない)
 │   ├── DatParser.kt
+│   ├── DatText.kt          (タイトルや名前の欄の、タグの除去と文字参照の復元。dat と subject.txt で共通)
 │   ├── DatThread.kt
 │   ├── LineTooLongException.kt
 │   ├── Post.kt
 │   ├── SettingParser.kt    (SETTING.TXT の解析)
-│   └── SettingTxt.kt       (SETTING.TXT の解析結果)
+│   ├── SettingTxt.kt       (SETTING.TXT の解析結果)
+│   ├── SubjectEntry.kt     (subject.txt の 1 行。キー、タイトル、レス数)
+│   └── SubjectParser.kt    (subject.txt の解析)
 ├── ui/theme/               (共通のテーマ)
 ├── data/
 │   ├── ThreadRepository.kt (interface)
@@ -218,8 +223,10 @@ io/github/tenth151151/aathreadviewer/
 │   ├── BoardEntity.kt      (Room の Entity)
 │   ├── BoardDao.kt         (Room の DAO)
 │   ├── BoardDatabase.kt    (Room のデータベース)
-│   ├── BoardFileStore.kt   (interface。板ごとのファイルを保存するデータ源。板のディレクトリを消す操作を含む)
+│   ├── BoardFileStore.kt   (interface。板ごとのファイル (SETTING.TXT と subject.txt) を保存するデータ源。subject.txt を読む操作と、板のディレクトリを消す操作を含む)
 │   ├── FileBoardFileStore.kt
+│   ├── ThreadListRepository.kt (interface。板のスレッド一覧を、保存した subject.txt から読む操作と、取り直す操作と、それぞれの結果の型。取れたのに保存できなかったことは、失敗にせず結果の一覧に添える)
+│   ├── DefaultThreadListRepository.kt
 │   ├── HttpSource.kt       (interface。HTTP で取ったファイルのストリームをブロックに渡す)
 │   ├── OkHttpSource.kt
 │   └── HttpStatusException.kt (ステータスが 2xx ではなかった応答)
@@ -231,6 +238,13 @@ io/github/tenth151151/aathreadviewer/
 │   ├── AddBoardFailureMessage.kt (足せなかった理由から文字列の ID を返す)
 │   ├── RenameBoardFailureMessage.kt (変えられなかった理由から文字列の ID を返す)
 │   └── DeleteBoardFailureMessage.kt (消せなかった、消し切れなかった理由から文字列の ID を返す)
+├── threadlist/             (スレッド一覧の画面。板一覧で板を選ぶと開く)
+│   ├── ThreadListKey.kt
+│   ├── ThreadListItemKeys.kt (スレッドの一覧の項目の key を作る関数と、メッセージの項目の key)
+│   ├── ThreadListScreen.kt (ThreadListScreen と、状態を持たない ThreadListContent。ThreadListContent は SnackbarHost のスロットを受ける。SnackbarHostState と、知らせを出す LaunchedEffect は ThreadListScreen に置く。一覧があるときの取り直しの失敗と、保存できなかったことは Snackbar で出し、一覧が空のときの取り直しの失敗は画面の中に出す)
+│   ├── ThreadListViewModel.kt (最初の読み込みと取り直しと、知らせを出し終えたことを受ける。SavedStateHandle には何も保存しない)
+│   ├── ThreadListUiState.kt (UI state。最初の読み込みの途中、一覧、一覧を読めなかった状態。取り直しの途中と失敗の理由、取れた一覧を保存できなかったことも持つ。取り直しの失敗の理由と、保存できなかったことは、出し終えたら消す。画面の中に出すものと、Snackbar で出す失敗の理由を選ぶ)
+│   └── ThreadListFailureMessage.kt (読めなかった理由から文字列の ID を返す)
 └── thread/
     ├── ThreadKey.kt
     ├── ThreadScreen.kt

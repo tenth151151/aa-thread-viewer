@@ -16,6 +16,9 @@ class BoardUrl private constructor(
     /** `SETTING.TXT` の URL。 */
     val settingUrl: String get() = value + "SETTING.TXT"
 
+    /** `subject.txt` の URL。 */
+    val subjectUrl: String get() = value + "subject.txt"
+
     /** 表示名が取れないときに使う、URL の最後のディレクトリ名。 */
     val lastDirectoryName: String get() = directories.last()
 
