@@ -1,6 +1,6 @@
 ---
 name: emulator-check
-description: 起動済みのエミュレータにアプリを入れて、dat を読み込む画面などを実機に近い形で確かめる手順です。ユーザーが「エミュレータで確かめて」「実機で動かして」と言ったときや、画面の動き、文字コード、プロセスが作り直されたあとの復元をエミュレータで確かめたいときに使います。エミュレータの起動や設定の変更はしません。
+description: 起動済みのエミュレータにアプリを入れて、dat を読み込む画面などを実機に近い形で確かめる手順です。ユーザーが「エミュレータで確かめて」「実機で動かして」と言ったときや、画面の動き、文字コード、プロセスが作り直されたあとの復元をエミュレータで確かめたいときに使います。エミュレータの起動と停止はしません。変える設定は、依頼があるときの、ネットワーク (機内モード、Wi-Fi、モバイルデータ) の切り替えだけで、終わったら元に戻します。
 ---
 
 # エミュレータでアプリを確かめる
@@ -9,9 +9,10 @@ description: 起動済みのエミュレータにアプリを入れて、dat を
 
 ## 守ること
 
-- エミュレータの起動、停止、設定の変更はしません。つながらないときは、手順 1 のとおり止めて伝えます。
+- エミュレータの起動と停止はしません。つながらないときは、手順 1 のとおり止めて伝えます。
+- エミュレータの設定は、ネットワーク (機内モード、Wi-Fi、モバイルデータ) の切り替え以外は変えません (画面の向き、文字の大きさ、言語、ナビゲーションの方式など)。ネットワークを切り替えてよいのは、worker だけで、依頼に、オフラインのときやネットワークの状態の確かめが書かれているときだけです。reviewer と supervisor は切り替えません。切り替えるときは、手順 5 の「ネットワークを切り替えるとき」に従い、始める前の状態を控え、終わったら必ず戻し、戻したことを読んで確かめて報告します。戻せなかったときは、止めて伝えます。
 - 元に戻せない操作 (アプリのアンインストール、端末のデータの削除やリセットなど) は、依頼がなければしません。ただし、手順 7 で、自分が置いたファイル (控えたパス) を消すことは除きます。要ると思ったときは、止めて伝えます (`.claude/agents/worker.md` の決まりと同じです)。
-- 途中で止めるとき (手順 1、2、5、6 などでユーザーに伝えて止めるとき) も、それまでに端末に置いたファイルを、手順 7 のとおり消してから報告します。置いたものがなければ、消すものはありません。
+- 途中で止めるとき (手順 1、2、5、6 などでユーザーに伝えて止めるとき) も、それまでに端末に置いたファイルを、手順 7 のとおり消してから報告します。置いたものがなければ、消すものはありません。ネットワークを切り替えていたときは、控えた状態に戻し、読んで確かめてから報告します。
 - 確認の証拠 (スクリーンショット、`uiautomator dump` の出力、端末に置く dat) は、メインの作業ツリーの `.tmp/<ブランチ名>/` に置きます。どの worktree で作業しても、同じ場所です。ユーザーが見るためのファイルで、`.gitignore` されています。置き場所の決まりは `CLAUDE.md` の「開発環境」にあります。下書きの UTF-8 の dat などの途中のファイルは、スクラッチパッドに置きます。
 - 出力先は、相対パスではなく、メインの作業ツリーから作った絶対パスで書きます。
   - メインの作業ツリーは、`git rev-parse --path-format=absolute --git-common-dir` が返すパスの 1 つ上のディレクトリです (`/post-merge-cleanup` と同じです)。
@@ -84,6 +85,15 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 - `Success` が出ることを確かめます。
 - `INSTALL_FAILED_UPDATE_INCOMPATIBLE` (署名の不一致) で失敗したときは、**アンインストールせずに止めて伝えます**。アンインストールすると、端末のアプリのデータが消えるためです。原因でよくあるのは、debug の署名鍵 (`~/.android/debug.keystore`) が、端末に入っているアプリを入れたときと違うことです。debug の署名鍵は、`~/.android/debug.keystore` がない状態で debug をビルドする (`./gradlew :app:assembleDebug`) と、そこに作られます。`~/.android` は、コンテナを作り直しても鍵が残るように、名前付きボリュームにしています。ボリュームを消すと、鍵も消えて、次のビルドで新しい鍵が作られます。別のフォルダでコンテナを開いたときや、ホストの Android Studio で入れたアプリは、鍵が違うことがあります。アンインストールするかは、ユーザーが決めます。
 - 入った版は、`adb shell dumpsys package <パッケージ> | grep versionName` で確かめられます。
+- `install` はアプリを起動しません。入れ直したあとにアプリが動いていないまま操作を送ると、ランチャーに操作が届き、結果が無効になるので、明示的に起動します。起動する Activity は、ランチャーの Activity を `cmd package resolve-activity` で求めて `am start -n` に渡します。
+
+  ```bash
+  act="$(adb shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER <パッケージ> | tail -n 1 | tr -d '\r')"
+  echo "$act"
+  adb shell am start -n "$act"
+  ```
+
+  `echo` が `<パッケージ>/<Activity のクラス>` の形で出ることを確かめます。確かめた版 (adb 37.0.1、Android 17 のエミュレータ) では、`echo` は `<パッケージ>/.MainActivity` の形で、`am start` は `Starting: Intent { cmp=<パッケージ>/.MainActivity }` の形を出しました。起動できたかは、手順 5 の、dump で目的の画面があるかの確かめで見ます。
 
 ## 3. dat を作る
 
@@ -202,6 +212,168 @@ echo "$shot"
 - 文字は、スクリーンショットの見た目と、dump の `text` の両方で確かめます。dump の文字は、`①` や `髙` が化けていないかの確認にも使えます。
 - ファイルの選択画面は、アプリの Activity ではなくシステムの画面です。dump の対象は同じですが、部品の名前は Android の版で違います。
 
+### 操作を送る前に、目的の画面があるかを確かめる
+
+`input tap` などを送る前に、取った dump に、期待する画面の印があるかを確かめます。起動した直後やプロセスを作り直した直後は、画面が黒く、dump が `null root node` などで失敗することがあります (確かめた版 (adb 37.0.1、Android 17 のエミュレータ) では、アプリを `am start` で前に出した直後の 1 回目の dump が `ERROR: null root node returned by UiTestAutomationBridge.` で失敗し、取り直した 2 回目で取れました)。取り直す回数の上限は 5 回にします (決めごとです)。
+
+期待する画面の印は、`pattern` に書く、dump に含まれる文字列です。
+
+- アプリの画面を期待するときは、`package="<パッケージ>"` にします。
+- システムの画面 (ファイルの選択画面、権限のダイアログなど) を期待するときは、その画面の `package` (`package="<システムの画面のパッケージ>"`) か、目的の `text` (`text="<画面の文字>"`) にします。アプリの `package` にすると、システムの画面では見つからず、5 回取り直して失敗になります。
+- 最近使ったアプリの画面 (手順 6 で `KEYCODE_APP_SWITCH` で開くもの) は、ランチャーの画面です。確かめた版 (adb 37.0.1、Android 17 のエミュレータ) の dump は、`package="com.google.android.apps.nexuslauncher"` で、アプリのカードは `resource-id="com.google.android.apps.nexuslauncher:id/snapshot"` の node でした (`content-desc` はアプリの表示名)。印は `com.google.android.apps.nexuslauncher:id/snapshot` にします。ランチャーのパッケージ名と `snapshot` の resource-id は、この 1 つの版でしか確かめていません。ほかの版や端末では確かめていません。この印は、最近使ったアプリの一覧のほかのアプリのカードにも当たるので、目的のアプリのカードは `content-desc` (アプリの名前) で見分けます。
+
+次のコードは、dump の出力先 (`<端末の dump>`) を、手順 5 の最初のコードブロックで決めて控えたパスにして、取り直します。取り直す前に端末の dump を消すので、失敗した dump の前のファイルを読むことはありません (消すのは、自分が決めて控えたパスです)。
+
+```bash
+pattern='package="<パッケージ>"'
+ok=no
+for try in 1 2 3 4 5; do
+  adb shell rm -f <端末の dump>
+  out="$(adb shell uiautomator dump <端末の dump> 2>&1 | tr -d '\r')"
+  if adb exec-out cat <端末の dump> | grep -qF -- "$pattern"; then ok=yes; break; fi
+  echo "取り直します ($try 回目): $out"
+  adb shell input keyevent KEYCODE_WAKEUP
+  sleep 2
+done
+echo "ok=$ok"
+```
+
+- `ok=yes` のときだけ、操作に進みます。
+- `ok=no` で、アプリの画面を期待していたときは、手順 2 の起動のコマンドでアプリを起動し直してから、もう一度このコードを実行します。それでも `ok=no` なら、止めて伝えます。ただし、手順 6 の最中 (ホームで裏に回してから、戻した画面を確かめ終えるまで) は、アプリを起動し直さず、止めて伝えます。ランチャーからの起動は新しい起動になり、保存した状態を使わないので、確かめの結果が誤りになるためです。
+- `ok=no` で、システムの画面 (最近使ったアプリの画面を含みます) を期待していたときは、アプリを起動し直しません (確かめの途中の画面が壊れるためです)。開いている画面を dump で確かめ、止めて伝えます。
+- 目的の `text` があるかは、取れた dump を手順 5 の `grep` で探して確かめます。
+
+### ネットワークを切り替えるとき
+
+依頼に、オフラインのときやネットワークの状態の確かめが書かれているときだけ、worker が切り替えます。切り替えるのは、機内モード、Wi-Fi、モバイルデータだけです。公式のページ (adb、エミュレータのコンソール、コマンドラインのページ) には、ここで使う `cmd connectivity`、`svc`、`settings` のコマンドは載っていません。端末の `adb shell cmd connectivity help` と `adb shell svc wifi` などの説明と、動かした結果で確かめました (adb 37.0.1、Android 17 のエミュレータ)。`adb emu <コマンド>` (エミュレータのコンソール) は、コンテナから `Connection refused` で使えませんでした。
+
+| 目的 | 切り替え | 読み方 |
+|---|---|---|
+| 機内モード | `adb shell cmd connectivity airplane-mode enable` / `disable` | `adb shell cmd connectivity airplane-mode` (`enabled` か `disabled`) |
+| Wi-Fi | `adb shell svc wifi disable` / `enable` | `adb shell settings get global wifi_on` (1、0、2、3 を読みました。下の注意) |
+| モバイルデータ | `adb shell svc data disable` / `enable` | `adb shell settings get global mobile_data` (1 か 0) |
+
+`wifi_on` の注意です。確かめた版では、機内モードがオンのときの `wifi_on` に、次の値を読みました。機内モードがオンのときの `wifi_on` は、決めつけません。
+
+- Wi-Fi が 1 の状態から機内モードにしたとき、2 を読んだ回と、3 を読んだ回がありました。3 の回は、機内モードをオフにすると 1 に戻りました。
+- 2 を読んだ回は、機内モードにした直後に 1 の回と、直後から 2 の回がありました。直後に 1 の回は 5 秒後に 2 になり、どちらも 30 秒たっても 2 のままでした。その間、`ping` はどちらの回も通りました。直後から 2 の回では、`cmd wifi status` が `Wifi is enabled` で `Wifi is connected to` を出したので、機内モードをオンにしても Wi-Fi が切れませんでした。直後に 1 の回では、`cmd wifi status` の出力を `Wifi is enabled` の行しか記録しておらず、`Wifi is connected to` は読んでいません。直後から 2 の回で機内モードのまま `svc wifi enable` をしても、`wifi_on` は 2 のまま、`Wifi is connected to` を出し、`ping` も通りました。機内モードをオフにすると 1 になりました。
+- 機内モードのまま `svc wifi disable` をすると、直後に 0 になり、`cmd wifi status` は `Wifi is disabled` になりました。`ping` は、直後は通り、5 秒後から `Network is unreachable` になりました。そこから `svc wifi enable` をすると 2 になり、6 秒後に Wi-Fi がつながって `ping` が通りました。
+- Wi-Fi を切った (0 の) 状態から機内モードにすると、0 のままで、直後から `ping` は `Network is unreachable` でした。
+- 始める前から機内モードがオンだった状態では、0 を読んだこともありました。
+
+2 は、機内モード中に Wi-Fi をオンにした状態を覚えた値、3 は、機内モードで Wi-Fi が切れた状態の値と、どちらも推測しますが、資料では確かめていません。機内モードをオンにしただけでは Wi-Fi が切れないことがあるので、オフラインにするときは、機内モードをオンにしたあとに `svc wifi disable` も実行し、Wi-Fi が切れたことを確かめるまで、オフラインとは見なしません (下のリストの 4)。
+
+どの切り替えのあとも、確かめた版では、`adb devices` は `device` のままで、`adb shell` は使えました。
+
+1. 始める前の状態を控えます。3 つの値を、文章で控えます (シェルの変数は呼び出しをまたいで残らないためです)。
+
+   ```bash
+   echo "airplane=$(adb shell cmd connectivity airplane-mode | tr -d '\r')"
+   echo "wifi_on=$(adb shell settings get global wifi_on | tr -d '\r')"
+   echo "mobile_data=$(adb shell settings get global mobile_data | tr -d '\r')"
+   ```
+
+2. 控えた値が、許す値のどれかであることを確かめます。許す値は、機内モードが `enabled` か `disabled`、`wifi_on` が 0、1、3 のどれか、`mobile_data` が 0 か 1 です (確かめた版で読んだ値です)。空の値や想定外の値 (adb の失敗など) のとき、また、機内モードがオフで `wifi_on` が 3 のとき (戻すコードに、機内モードがオフで 3 に戻す分岐がなく、戻せないため) は、**切り替えずに止めて、読んだ値を伝えます。** `wifi_on` が 2 のときも、許す値に入れず、止めて伝えます (2 は、機内モードのまま Wi-Fi がつながっている間、30 秒たっても 2 のままでした。上の注意を見ます)。次のコードの 1 行目に、このリストの 1 で控えた値を書きます。
+
+   ```bash
+   before_airplane=<enabled か disabled> before_wifi=<1 か 0 か 3> before_data=<1 か 0>
+   bad=
+   case "$before_airplane" in enabled|disabled) ;; *) bad="$bad airplane" ;; esac
+   case "$before_wifi" in 0|1|3) ;; *) bad="$bad wifi_on" ;; esac
+   case "$before_data" in 0|1) ;; *) bad="$bad mobile_data" ;; esac
+   if [ "$before_airplane" = disabled ] && [ "$before_wifi" = 3 ]; then bad="$bad wifi_on(機内モードがオフで 3)"; fi
+   if [ -n "$bad" ]; then echo "控えた値が許す値ではないので、切り替えずに止めます:$bad" >&2; exit 1; fi
+   echo "控えた値は許す値です。"
+   ```
+
+3. 始める前から機内モードがオンのとき (ユーザーが手で入れたままなど) は、Wi-Fi とモバイルデータは切り替えません。機内モードも、控えたとおりオンのまま戻します。リストの 4 は使いません。報告に、始める前から機内モードがオンだったことを書きます。始める前から機内モードがオンのときは、機内モードだけでは Wi-Fi が切れないことがあったので、オフラインだと決めつけず、`adb shell cmd wifi status` の 1 行目と `adb shell ping -c 1 -W 3 8.8.8.8` を読んで、読んだ結果を報告に書きます。
+4. オフラインにします。始める前から機内モードがオフのときだけ行います。機内モードをオンにし、`svc wifi disable` も実行して、`cmd wifi status` の 1 行目が `Wifi is disabled` になり、`ping` が `Network is unreachable` になるまで待ちます。待つ上限は約 30 秒にします (決めごとです。待つたびに `ping` を 1 回打ち、最大 3 秒かかるので、上限の判定は待つたびにしか行われず、その分だけ延びることがあります。確かめた範囲では、4 秒から 17 秒で `Network is unreachable` になりました)。上限に達したら、オフラインにできなかったので、このリストの 5 から 7 で控えた状態に戻し、止めて伝えます。コードは、上限に達したときに終了コード 1 で終わります。機内モードをオンにできなかったときと、`svc wifi disable` が失敗したときも、コードは `exit 1` で止まります。この 2 つで止まったときも、守ることのとおり、控えた状態に戻し (このリストの 5 から 7)、止めて伝えます。
+
+   ```bash
+   before_airplane=<enabled か disabled>
+   [ "$before_airplane" = disabled ] || { echo "始める前から機内モードがオンなので、このコードは使いません。" >&2; exit 1; }
+   adb shell cmd connectivity airplane-mode enable || { echo "機内モードをオンにできませんでした。" >&2; exit 1; }
+   adb shell svc wifi disable || { echo "Wi-Fi を切れませんでした。" >&2; exit 1; }
+   limit=30
+   start=$SECONDS
+   offline=no
+   while :; do
+     wifi_line="$(adb shell cmd wifi status | head -n 1 | tr -d '\r')"
+     ping_out="$(adb shell ping -c 1 -W 3 8.8.8.8 2>&1 | tr -d '\r')"
+     if [ "$wifi_line" = "Wifi is disabled" ] && printf '%s\n' "$ping_out" | grep -q 'Network is unreachable'; then offline=yes; break; fi
+     if [ $((SECONDS - start)) -ge "$limit" ]; then break; fi
+     sleep 1
+   done
+   echo "待った秒数: $((SECONDS - start)) offline=$offline wifi_line=$wifi_line"
+   [ "$offline" = yes ] || { echo "$limit 秒待ってもオフラインになりません。控えた状態に戻して止めます。" >&2; exit 1; }
+   ```
+5. 確かめが終わったら、必ず戻します。次のコードの 1 行目に、このリストの 1 で控えた値を書きます。コードは、先に控えた値を確かめ、許す値でなければ何も切り替えずに止まります。機内モードが `disabled` のときと `enabled` のときを別々に判定し、どちらでもなければ何もしません。
+
+   ```bash
+   before_airplane=<enabled か disabled> before_wifi=<1 か 0 か 3> before_data=<1 か 0>
+   fail() { echo "戻せませんでした ($reason)。始める前の値: airplane=$before_airplane wifi_on=$before_wifi mobile_data=$before_data" >&2; exit 1; }
+   case "$before_airplane" in enabled|disabled) ;; *) reason="控えた airplane が許す値ではありません"; fail ;; esac
+   case "$before_wifi" in 0|1|3) ;; *) reason="控えた wifi_on が許す値ではありません"; fail ;; esac
+   case "$before_data" in 0|1) ;; *) reason="控えた mobile_data が許す値ではありません"; fail ;; esac
+   if [ "$before_airplane" = disabled ] && [ "$before_wifi" = 3 ]; then reason="機内モードがオフで wifi_on が 3 です"; fail; fi
+   if [ "$before_airplane" = disabled ]; then
+     adb shell cmd connectivity airplane-mode disable || { reason="adb が使えません"; fail; }
+     if [ "$before_wifi" = 1 ]; then adb shell svc wifi enable || { reason="adb が使えません"; fail; }
+     elif [ "$before_wifi" = 0 ]; then adb shell svc wifi disable || { reason="adb が使えません"; fail; }
+     else reason="wifi_on の分岐に当たりません"; fail; fi
+     if [ "$before_data" = 1 ]; then adb shell svc data enable || { reason="adb が使えません"; fail; }
+     elif [ "$before_data" = 0 ]; then adb shell svc data disable || { reason="adb が使えません"; fail; }
+     else reason="mobile_data の分岐に当たりません"; fail; fi
+   elif [ "$before_airplane" = enabled ]; then
+     adb shell cmd connectivity airplane-mode enable || { reason="adb が使えません"; fail; }
+   else
+     reason="airplane の分岐に当たりません"; fail
+   fi
+   echo "戻す操作を実行しました。"
+   ```
+
+   戻す途中で adb が使えなくなったとき (`fail` が出たとき) は、戻せなかったものとして止め、ユーザーに手で戻してもらうよう伝えます。始める前の値 (控えた値) を、報告に書きます。
+6. 戻したあと、外に出られるようになるまで待ちます。固定の秒数は待たず、`ping` が通るまで繰り返します。上限は約 60 秒にします (決めごとです。`ping` が最大 3 秒かかるので、その分だけ延びることがあります。確かめた範囲では、戻してから 10〜22 秒で通りましたが、30 秒では通らず、そのあとの 10 秒以内に通った回がありました)。待たないのは、始める前に、機内モードがオンだったとき、または Wi-Fi がオフだったとき (モバイルデータの状態は問いません) です。Wi-Fi がオフのときは、モバイルデータがオンでも `ping` が通らないことがあるためです (下の、`ping` の失敗を使うときの注意を見ます)。待たないときは、戻ったかを、このリストの 7 の、控えた値との比較だけで見ます。次のコードの 1 行目に、このリストの 1 で控えた値を書きます。
+
+   ```bash
+   before_airplane=<enabled か disabled> before_wifi=<1 か 0 か 3>
+   if [ "$before_airplane" = enabled ] || [ "$before_wifi" = 0 ]; then
+     echo "ping の待ちを省きます (始める前に、機内モードがオンか Wi-Fi がオフでした)。"
+   else
+     limit=60
+     start=$SECONDS
+     ping_ok=yes
+     until adb shell ping -c 1 -W 3 8.8.8.8 > /dev/null 2>&1; do
+       if [ $((SECONDS - start)) -ge "$limit" ]; then ping_ok=no; echo "$limit 秒待っても ping が通りません。" >&2; break; fi
+       sleep 1
+     done
+     echo "待った秒数: $((SECONDS - start)) ping_ok=$ping_ok"
+   fi
+   ```
+
+   `ping_ok=no` (上限に達した) ときは、そのことを報告に書きます。
+7. 戻ったかを、読んで確かめます。戻ったかの判定は、控えた 3 つの値と、戻したあとに読んだ値が同じかです。戻した直後は Wi-Fi がまだ戻っていないおそれがあるので (用心であり、確かめた版で起きたことではありません)、待ったあとに読みます。リストの 6 で ping の待ちを省いたときは、待っていないので、戻す操作のあと 3 秒置いてから読みます (3 秒は決めごとです)。
+
+   ```bash
+   before_airplane=<enabled か disabled> before_wifi=<1 か 0 か 3> before_data=<1 か 0>
+   if [ "$before_airplane" = enabled ] || [ "$before_wifi" = 0 ]; then sleep 3; fi
+   now_airplane="$(adb shell cmd connectivity airplane-mode | tr -d '\r')"
+   now_wifi="$(adb shell settings get global wifi_on | tr -d '\r')"
+   now_data="$(adb shell settings get global mobile_data | tr -d '\r')"
+   echo "airplane=$now_airplane wifi_on=$now_wifi mobile_data=$now_data"
+   [ "$now_airplane" = "$before_airplane" ] && [ "$now_wifi" = "$before_wifi" ] && [ "$now_data" = "$before_data" ] && echo "元の状態に戻りました。" \
+     || { echo "元の状態に戻っていません。" >&2; exit 1; }
+   ```
+
+   同じでないときは、このリストの 5 と 6 をもう一度行い、それでも同じでないときは、止めて、読んだ値を伝えます。
+
+オフラインの確かめに、`ping` の失敗を使うときの注意です。
+
+- 機内モードをオンにしただけの状態では、Wi-Fi がつながったままで `ping` が通ることがありました (上の `wifi_on` の注意の 2)。機内モードをオンにして Wi-Fi が切れた状態 (`cmd wifi status` が `Wifi is disabled`) と、Wi-Fi とモバイルデータの両方を切った状態では、`adb shell ping -c 1 -W 3 8.8.8.8` が `Network is unreachable` (機内モードのときの終了コードは 2) になることを確かめました。
+- Wi-Fi だけを切った (モバイルデータはオンの) 状態では、`Active default network` が Wi-Fi からモバイルになったのに、`ping` は `100% packet loss` (終了コード 1) でした (理由は確かめていません)。`ping` が通らないことを、オフラインの一般の判定には使いません。
+- 機内モードをオンにした直後は、`dumpsys connectivity` の `Active default network` が、確かめた版では古い WIFI のままでした。判定に使いません。
+- adb は、確かめた版では、ネットワークを切ってもつながったままでした。
+
 ### システムバーの分の余白を確かめるとき
 
 最後の項目がナビゲーションバーに重ならないかを確かめるときは、先に、ナビゲーションバーの inset があるかを見ます。
@@ -239,8 +411,10 @@ adb shell dumpsys window | grep -n 'type=navigationBars'
    adb shell input keyevent KEYCODE_APP_SWITCH
    ```
 
-   最近使ったアプリの一覧が出たら、`uiautomator dump` (出力先は手順 5 で決めて控えたパスです) で、アプリのカード (`snapshot` を含む node) の `bounds` を探し、その真ん中を `input tap` で押すと、アプリに戻ります。
+   最近使ったアプリの一覧が出たら、`uiautomator dump` (出力先は手順 5 で決めて控えたパスです) で、アプリのカード (`snapshot` を含む node) の `bounds` を探し、その真ん中を `input tap` で押すと、アプリに戻ります。一覧が出たかは、手順 5 の「操作を送る前に、目的の画面があるかを確かめる」のコードで、印を `com.google.android.apps.nexuslauncher:id/snapshot` にして確かめます。
 6. 3 秒待ってから、戻した画面を `uiautomator dump` の `text` で確かめます。
+
+この手順 (ホームで裏に回してから、戻した画面を確かめ終えるまで) の最中に、手順 5 の画面の確かめが `ok=no` になったときは、アプリを起動し直さず、止めて伝えます (理由は手順 5 の `ok=no` の項目です)。
 
 戻したあとのスクリーンショットは、黒一色になることがあり、Android 17 のエミュレータ (手順 8 の確かめた環境) で試したときは 2 回とも、5 秒空けても黒一色でした。戻したあとは、スクリーンショットではなく `uiautomator dump` の `text` で内容を確かめ、見た目は確かめていないと報告します。
 
@@ -249,11 +423,11 @@ adb shell dumpsys window | grep -n 'type=navigationBars'
 確かめ終わったとき、または途中で止めるときは、確かめるために端末に置いたファイル (`/sdcard/Download/` に置いた dat、`uiautomator dump` の出力先など) を消します。
 
 - 置くたびに、置いたパスを控えておきます。
-- 消すのは、控えたパスだけです。1 つずつ `adb shell rm <パス>` で消します。ワイルドカードと `-r` は使いません。
+- 消すのは、控えたパスだけです。1 つずつ `adb shell rm -f <パス>` で消します。ワイルドカードと `-r` は使いません。`push` が失敗してファイルができなかったときや、手順 5 の取り直しで消したあとに最後の dump が失敗したときは、ファイルがないことがあるので、`rm -f` で消します (`-f` は、ないファイルの `No such file` を失敗にしないためで、消す対象は控えたパスのままです)。
 
   ```bash
-  adb shell rm <控えた dat のパス>
-  adb shell rm <控えた dump のパス>
+  adb shell rm -f <控えた dat のパス>
+  adb shell rm -f <控えた dump のパス>
   ```
 
 - 自分で置いていないファイルは消しません。手順 4 の dat と手順 5 の dump の出力先は、どちらも、毎回ちがう名前 (日時入り) にし、置く前に同じパスのファイルがないことを確かめ、ないとはっきり分かったときだけ進むので、控えたパスは自分が置いたものだけです。確かめで止めたパス (ファイルがもうあったとき、確かめられなかったとき) は、控えません (置いていないので、消しません)。`push` や dump を実行したあとは、途中で失敗しても控えて、消す対象に入れます。
@@ -265,6 +439,7 @@ adb shell dumpsys window | grep -n 'type=navigationBars'
 - 確かめた版: `adb version` と、Android の版。つながらなかったときは、つながらなかったこと。このスキルの手順を確かめた版は、adb 37.0.1 と Android 17 のエミュレータ (画面は 320x640、密度 160、ジェスチャーのナビゲーション) です。手順 4 の存在の確かめは、adb 37.0.1 と Android 17 のエミュレータで、存在するパス (`/sdcard/Download`) が `exists`、存在しないパスが `missing` を出すことを確かめました (出力の末尾に `\r` は付きませんでした)。
 - 入れた APK と、確かめたパッケージ。
 - 確かめた操作と、見たもの (スクリーンショットの場所、dump の `text`)。
+- ネットワークを切り替えたときは、始める前の状態 (機内モード、`wifi_on`、`mobile_data` の 3 つの値)、戻したあとに読んだ値、同じだったか。`ping` を待つ上限に達したか (`ping_ok`)。戻せなかったときは、始める前の値と、ユーザーに手で戻してもらう必要があること。始める前から機内モードがオンだったときは、そのこと。ネットワークの切り替えを確かめた版は、adb 37.0.1 と Android 17 のエミュレータです。
 - 確かめていないこと (戻したあとの見た目、システムバーの分の余白、スキャンのブロードキャストの効き目など)。
 - 端末に置いたファイルのうち、消したものと、消さずに残したもの (あれば)。消し方は、前の「7. 置いたファイルを消す」のとおりです。
 - 証拠を置いた `.tmp/<ブランチ名>/` の絶対パス (`<証拠のディレクトリ>` の中身) と、置いたファイルの名前。ユーザーが見るためのファイルです。
