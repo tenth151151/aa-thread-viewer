@@ -142,7 +142,7 @@ Hilt を使い、コンストラクタ注入を守ります。
 
 ### Hilt の注意
 
-使っている版は、Hilt 2.60.1、KSP 2.3.14、androidx.hilt 1.4.0 です。AGP 9.5.3 と Kotlin 2.4.21 (どちらも `gradle/libs.versions.toml`)、JDK 25 (`versions.properties`) で、`./gradlew check assembleDebug` が通ることを確かめています。次は、版を上げたり、足したりするときの注意です。
+使っている版は、Hilt 2.61、KSP 2.3.15、androidx.hilt 1.4.0 です。AGP 9.5.3 と Kotlin 2.4.21 (どちらも `gradle/libs.versions.toml`)、JDK 25 (`versions.properties`) で、`./gradlew check assembleDebug` が通ることを確かめています。次は、版を上げたり、足したりするときの注意です。
 
 - 生成コードの警告:
   - 確かめた事実: 上の版では、Hilt と Dagger が生成したものは `.java` のファイルだけでした (`app/build/generated/ksp/` の下を見ました)。lint の `checkGeneratedSources` を有効にしたまま、Hilt と Dagger の生成物から、lint の警告は出ていません。Java のコンパイラの警告が出ていないかは、確かめていません。Room の生成物は Kotlin で、警告が出ます。「Room の注意」の節を見ます。
@@ -150,9 +150,14 @@ Hilt を使い、コンストラクタ注入を守ります。
   - KSP 自身の `allWarningsAsErrors` (KSP の既定は false) を、`app/build.gradle.kts` の `ksp` で有効にしています。KSP の警告が出たことがないので、この設定で実際にエラーになるところは確かめていません。
   - Hilt の生成コードに直せない警告が出たときは、どれを外すか (生成コードを対象から外す、検査を無効にするなど) を、ユーザーに相談します。Room の生成コードの警告は、`.claude/rules/tdd.md` の「運用」の節の例外と、そこでの相談の決まりに従います。
 - 生成クラスのカバレッジ: Hilt と Dagger が生成したクラスは、Kover の測る対象から外しています (`.claude/rules/tdd.md` の「運用」の節)。手で書いた Module (`di/`) は測る対象に残します。
-  - Dagger のコンポーネント (`DaggerAatvApplication_HiltComponents_SingletonC`) は、今の Kover の除外のパターンのどれにも当たりません。それでも、今の Kover の報告 (`report.xml`) には出ていません (Hilt 2.60.1、Kover 0.9.11 で確かめました)。報告に出ない理由は、確かめていません。
+  - Dagger のコンポーネント (`DaggerAatvApplication_HiltComponents_SingletonC`) は、今の Kover の除外のパターンのどれにも当たりません。それでも、今の Kover の報告 (`report.xml`) には出ていません (Hilt 2.61、Kover 0.9.11 で確かめました)。報告に出ない理由は、確かめていません。
   - Kover や AGP などの版を上げて報告に出てきたときは、生成クラスの除外として、`classes` のパターン (例: `*_HiltComponents_*`) を足します。足してよい条件は、`.claude/rules/tdd.md` の「運用」の節のとおりです。
 - プロセッサのクラスパスの脆弱性対策: KSP のプロセッサのクラスパス (`ksp` で始まり `ProcessorClasspath` で終わる configuration) と、Hilt の Gradle プラグインが作る注釈プロセッサのクラスパス (`hiltAnnotationProcessor` で始まる configuration) と、名前が `kspClasspath` で終わる configuration にも、`androidLintTool` と同じ constraints を足しています (`app/build.gradle.kts`)。`kspClasspath` で終わる名前に今当たるのは、AGP の内部の KSP 用クラスパス (`_agp_internal_*_kspClasspath`) です。AGP の版で名前が変わるおそれがあり、名前が変わっても当たり続けるとは限りません。KSP を動かすときに使われるかも確かめていません。constraints の当て漏れは、`./gradlew check` が頼る `checkBuildConstraints` が見つけます。検査の説明は、`gradle/build-constraints-check.gradle.kts` のコメントを正とします。Hilt や AGP を上げたあとに Dependabot alerts が出たら、constraints を見直します。
+- Kotlin のメタデータを読む版の引き上げ: Hilt の注釈プロセッサのクラスパス (`hiltAnnotationProcessor` で始まる configuration) の `org.jetbrains.kotlin:kotlin-metadata-jvm` を、カタログの Kotlin の版に引き上げる constraint を足しています (`app/build.gradle.kts`)。依存の追加ではなく、推移的に入っている版を上げるだけです。KSP のクラスパスには足していません。
+  - この constraint は `checkBuildConstraints` の対象外です。`checkBuildConstraints` は `buildConstraintNotations` の一覧にあるライブラリだけを調べ (`gradle/build-constraints-check.gradle.kts`)、`kotlin-metadata-jvm` はこの一覧にないためです。configuration の名前が変わって constraint が当たらなくなっても、この検査は見つけないと考えられます (推論です。確かめていません)。
+  - constraint は、既定では「この版以上」を表すので、推移的に入る版のほうが新しいときは、その新しい版が使われます。対象のライブラリが推移的に入らないときは、何もしません (依存を足しません)。Gradle 9.9.3 の資料の文面は、"By default, a constraint expresses "at least this version", so Gradle can still upgrade past it." と "If `commons-codec` isn't brought in transitively, the constraint is a no-op (it doesn't add the module)." です (出典の節の Gradle の依存関係の constraints)。資料による説明で、このリポジトリで動かして確かめたものではありません。
+  - 確かめた事実: 使い捨てのコピーで、Hilt 2.61、KSP 2.3.15、Room 3.0.3、Kotlin 2.5.0 にして `./gradlew check assembleDebug` を 1 回実行すると、この constraint がないときは、`:app:hiltJavaCompileDebug` が `Provided Metadata instance has version 2.5.0, while maximum supported version is 2.4.0. To support newer versions, update the kotlin-metadata-jvm library.` で落ちました。そのときの `hiltAnnotationProcessor*` の `kotlin-metadata-jvm` は 2.3.21 でした。constraint を足して `./gradlew clean` のあとに `./gradlew check assembleDebug --rerun-tasks` を 1 回実行すると、`hiltAnnotationProcessorDebug` の版が 2.5.0 になり、通りました。`--rerun-tasks` を付けずに実行したときも、1 回通りました。
+  - 確かめていないこと: Hilt や Dagger の新しい版が Kotlin 2.5 に対応しているか。KSP のクラスパスでも引き上げが要るか。「最大で読める版」と `kotlin-metadata-jvm` の版の一般的な関係。
 - Dagger 2.60 以降では、Hilt の Gradle プラグインを使うとき、プラグインが管理するフラグを設定すると、エラーになります。
 - `.github/dependabot.yml` の `hilt-ksp` グループに、Dagger と Hilt のライブラリ、Hilt の Gradle プラグイン、KSP のプラグインをまとめています。生成コードの警告で CI が落ちたときに、ほかの更新と切り分けやすくするためです。
 - 渡し忘れ: ディスパッチャー (`@Dispatcher(AatvDispatchers.IO)` など) の渡し忘れは、Dagger のコンパイル時の検査で見つかります。ほかの束縛の渡し忘れは確かめていません。使い捨てのコピーで `DispatchersModule` の `@Provides` を外すと、`./gradlew assembleDebug` が `hiltJavaCompileDebug` で `[Dagger/MissingBinding]` のエラー (`cannot be provided without an @Provides-annotated method`) になりました (Hilt 2.60.1)。
@@ -160,7 +165,7 @@ Hilt を使い、コンストラクタ注入を守ります。
 
 ### Room の注意
 
-使っている版は、Room 3.0.3 (`androidx.room3`)、`androidx.sqlite` 2.7.1 です。AGP 9.5.3、Kotlin 2.4.21、KSP 2.3.14 (どれも `gradle/libs.versions.toml`)、JDK 25 (`versions.properties`) で、`./gradlew check assembleDebug` が通ることを確かめています。次は、版を上げたり、足したりするときの注意です。
+使っている版は、Room 3.0.3 (`androidx.room3`)、`androidx.sqlite` 2.7.1 です。AGP 9.5.3、Kotlin 2.4.21、KSP 2.3.15 (どれも `gradle/libs.versions.toml`)、JDK 25 (`versions.properties`) で、`./gradlew check assembleDebug` が通ることを確かめています。次は、版を上げたり、足したりするときの注意です。
 
 - 生成コードの警告: Room 3 は Kotlin のコードだけを生成するので、その警告が Kotlin のコンパイラの `allWarningsAsErrors` と `extraWarnings` に当たります。2 つの警告 (`REDUNDANT_VISIBILITY_MODIFIER` と `CAN_BE_VAL`) を `-Xwarning-level` で無効にし、lint の `RestrictedApi` は `app/lint.xml` で KSP の生成物だけ外しています。範囲と、ほかの警告が出たときの扱いは、`.claude/rules/tdd.md` の「運用」の節を見ます。
 - DAO のテスト: `testImplementation` の `androidx.sqlite:sqlite-bundled-jvm` と、`Context` を使わない `Room.inMemoryDatabaseBuilder<T>()` に `setDriver(BundledSQLiteDriver())` を渡して、JVM で動かします。`sqlite-bundled` のままだと、Android 向けのものが選ばれ、`UnsatisfiedLinkError` になりました。`sqlite-bundled-jvm` を使う形が公式のページに書かれているかは、確かめていません。
@@ -295,6 +300,7 @@ Fake を使います。
 - Now in Android の NiaDispatchers (enum を引数に取る @Dispatcher の qualifier): https://github.com/android/nowinandroid/blob/main/core/common/src/main/kotlin/com/google/samples/apps/nowinandroid/core/common/network/NiaDispatchers.kt
 - Navigation 3 のレシピ (画面ごとの ViewModel のスコープと、assisted injection と creationCallback で画面のキーを ViewModel に渡す書き方): https://developer.android.com/guide/navigation/navigation-3/recipes/passingarguments
 - Dagger 2.60 のリリースノート: https://github.com/google/dagger/releases/tag/dagger-2.60
+- Gradle の依存関係の constraints (既定では「この版以上」を表すこと。推移的に入らなければ何もしないこと): https://docs.gradle.org/9.9.3/userguide/dependency_constraints.html
 - Room のページ (データベースのインスタンスはアプリで 1 つ): https://developer.android.com/training/data-storage/room
 - Room のテストのページ: https://developer.android.com/training/data-storage/room/testing-db
 - Room 3 のリリースノート: https://developer.android.com/jetpack/androidx/releases/room3
