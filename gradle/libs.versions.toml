@@ -4,7 +4,7 @@ agp = "9.5.3"
 # AGP が要求する KGP のバージョン (AGP 9.4.1 は 2.2.10) 以上にする。下回っても AGP の要求まで引き上げられるのでビルドは通るが、ここの値が実際の値と食い違う。
 # AGP を上げたときは、./gradlew buildEnvironment で確かめる。
 # この値は、app/build.gradle.kts で、Hilt の注釈プロセッサのクラスパス (hiltAnnotationProcessor で始まる configuration) の kotlin-metadata-jvm の版 (下限) にも使う。理由は .claude/rules/architecture.md の「Hilt の注意」にある。
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 composeBom = "2026.12.00"
 activityCompose = "1.13.0"
 navigation3 = "1.2.0"
