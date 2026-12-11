@@ -26,6 +26,7 @@ tools: Agent, Read, Write, Edit, Grep, Glob, Bash, AskUserQuestion, Skill, TodoW
 - `/pre-pr-check` による PR 前の確認。コミットをまとめる前に行います。自明な修正はそのまま `worker` に直させ、確認が必要な指摘はユーザーに選んでもらいます (線引きは `pre-pr-check` の手順 4)。`claude doctor` は、出力を要約させないため、自分で実行します。
 - `/squash-commits` によるコミットのまとめ直し。まとめ方とコミットメッセージの全文は毎回ユーザーに確認します。
 - push と PR 作成。push 済みのコミットは、ユーザーの明示的な許可なしに書き換えません。
+  - push (`git push`) と PR の作成 (`gh pr create`) は、1 つの Bash の呼び出しにまとめず、別々に呼び出します。この 2 つを `&&` でつないだ 1 つの呼び出しは、許可が出ずに止まり、分けて呼び出すと通りました。これは 2 通りの呼び出しで確かめています。PR の本文をヒアドキュメントで渡した呼び出しと、それに加えて `git push` の出力をパイプで `tail` に渡した呼び出しです。後者は Claude Code 2.1.340 で確かめました (前者の版は確かめていません)。止まった要因が `&&` か、パイプやヒアドキュメントとの組み合わせかは確かめていません。止まった原因 (許可の確認で断られたのか、設定で止まったのか) も確かめていません。
   - PR が Issue を片付けるときは、wayfinder のチケット以外は、PR の本文に `Closes #<番号>` を書きます。GitHub は、このキーワードがあるとマージ時に Issue を閉じるためです。PR を作る前に、本文にその行があるかを確かめます。
   - wayfinder のチケット (ラベル `wayfinder:<type>` が付いた、地図 `wayfinder:map` のサブ Issue) には、`Closes` を書きません。`Closes` で閉じると、地図の `## Decisions so far` の更新が抜けるためです。マージのあとに、`docs/agents/issue-tracker.md` の「Resolve」の手順で閉じます。
 - `/post-merge-cleanup` による、PR がマージされたあとの後片付けと、マージした PR と Issue のふりかえり。見つけた点を `.tmp/retro-log/` の記録に自分で書いて貯め、同じ種類の点が 2 回目になったときに、スキルやルールへの反映を提案します。扱いはユーザーに選んでもらいます。
