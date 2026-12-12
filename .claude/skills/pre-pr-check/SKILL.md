@@ -20,9 +20,12 @@ worker の作業 → reviewer の確認 → helper のコミット → **`/pre-p
 git fetch origin || echo "origin を取得できませんでした。"
 git rev-parse --verify --quiet refs/heads/main >/dev/null && git fetch origin main:main || echo "ローカルの main を進められませんでした。"  # main があるときだけ進める。
 git status --short                         # 未コミットの変更が無いこと。
-bash bin/check-fullwidth-parens.sh; echo "check-fullwidth-parens.sh の終了コード: $?"                      # 全角の丸括弧が無いこと。
-bash bin/check-windows-script-encoding.sh; echo "check-windows-script-encoding.sh の終了コード: $?"        # .ps1 が BOM 付きの UTF-8 で、.bat が ASCII だけであること。
-bash bin/check-skill-arg-placeholders.sh; echo "check-skill-arg-placeholders.sh の終了コード: $?"          # スキルの本文に、引数つきで呼んだときに置き換わる書き方が無いこと。
+bash bin/check-fullwidth-parens.sh  # 全角の丸括弧が無いこと。
+echo "check-fullwidth-parens.sh の終了コード: $?"
+bash bin/check-windows-script-encoding.sh  # .ps1 が BOM 付きの UTF-8 で、.bat が ASCII だけであること。
+echo "check-windows-script-encoding.sh の終了コード: $?"
+bash bin/check-skill-arg-placeholders.sh  # スキルの本文に、引数つきで呼んだときに置き換わる書き方が無いこと。
+echo "check-skill-arg-placeholders.sh の終了コード: $?"
 git branch --show-current
 git log --oneline origin/main..HEAD        # 確認の対象。
 git diff --name-only origin/main...HEAD    # 変更されたファイル。
