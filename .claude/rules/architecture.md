@@ -142,7 +142,7 @@ Hilt を使い、コンストラクタ注入を守ります。
 
 ### Hilt の注意
 
-使っている版は、Hilt 2.61、KSP 2.3.15、androidx.hilt 1.4.0 です。AGP 9.5.3 と Kotlin 2.4.21 (どちらも `gradle/libs.versions.toml`)、JDK 25 (`versions.properties`) で、`./gradlew check assembleDebug` が通ることを確かめています。次は、版を上げたり、足したりするときの注意です。
+使っている版は、Hilt 2.61、KSP 2.3.15、androidx.hilt 1.4.0 です (`gradle/libs.versions.toml`)。AGP 9.5.3 (`gradle/libs.versions.toml`)、Kotlin 2.4.21、JDK 25 (`versions.properties`) で、`./gradlew check assembleDebug` が通ることを確かめました。今の Kotlin の版は、`gradle/libs.versions.toml` を見ます。この節の確かめた事実は、上の版 (Kotlin 2.4.21) で確かめたものです。Kotlin 2.5.0 で `./gradlew check assembleDebug` を実行した記録は、「Kotlin のメタデータを読む版の引き上げ」の項の、使い捨てのコピーでの記録だけです。それ以外に、Kotlin 2.5.0 でこの節の事実を確かめ直したかは、確かめていません。次は、版を上げたり、足したりするときの注意です。
 
 - 生成コードの警告:
   - 確かめた事実: 上の版では、Hilt と Dagger が生成したものは `.java` のファイルだけでした (`app/build/generated/ksp/` の下を見ました)。lint の `checkGeneratedSources` を有効にしたまま、Hilt と Dagger の生成物から、lint の警告は出ていません。Java のコンパイラの警告が出ていないかは、確かめていません。Room の生成物は Kotlin で、警告が出ます。「Room の注意」の節を見ます。
@@ -165,7 +165,7 @@ Hilt を使い、コンストラクタ注入を守ります。
 
 ### Room の注意
 
-使っている版は、Room 3.0.3 (`androidx.room3`)、`androidx.sqlite` 2.7.1 です。AGP 9.5.3、Kotlin 2.4.21、KSP 2.3.15 (どれも `gradle/libs.versions.toml`)、JDK 25 (`versions.properties`) で、`./gradlew check assembleDebug` が通ることを確かめています。次は、版を上げたり、足したりするときの注意です。
+使っている版は、Room 3.0.3 (`androidx.room3`)、`androidx.sqlite` 2.7.1 です (`gradle/libs.versions.toml`)。AGP 9.5.3 と KSP 2.3.15 (`gradle/libs.versions.toml`)、Kotlin 2.4.21、JDK 25 (`versions.properties`) で、`./gradlew check assembleDebug` が通ることを確かめました。今の Kotlin の版は、`gradle/libs.versions.toml` を見ます。この節の確かめた事実も、上の版 (Kotlin 2.4.21) で確かめたもので、Kotlin 2.5.0 では確かめ直していません (Kotlin 2.5.0 での実行の記録は、「Hilt の注意」の節の「Kotlin のメタデータを読む版の引き上げ」の項に書いたものだけです)。次は、版を上げたり、足したりするときの注意です。
 
 - 生成コードの警告: Room 3 は Kotlin のコードだけを生成するので、その警告が Kotlin のコンパイラの `allWarningsAsErrors` と `extraWarnings` に当たります。2 つの警告 (`REDUNDANT_VISIBILITY_MODIFIER` と `CAN_BE_VAL`) を `-Xwarning-level` で無効にし、lint の `RestrictedApi` は `app/lint.xml` で KSP の生成物だけ外しています。範囲と、ほかの警告が出たときの扱いは、`.claude/rules/tdd.md` の「運用」の節を見ます。
 - DAO のテスト: `testImplementation` の `androidx.sqlite:sqlite-bundled-jvm` と、`Context` を使わない `Room.inMemoryDatabaseBuilder<T>()` に `setDriver(BundledSQLiteDriver())` を渡して、JVM で動かします。`sqlite-bundled` のままだと、Android 向けのものが選ばれ、`UnsatisfiedLinkError` になりました。`sqlite-bundled-jvm` を使う形が公式のページに書かれているかは、確かめていません。
