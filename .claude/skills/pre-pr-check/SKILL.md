@@ -18,7 +18,7 @@ worker の作業 → reviewer の確認 → helper のコミット → **`/pre-p
 
 ```bash
 git fetch origin
-git fetch origin main:main                 # ローカルの main を origin/main まで進める。
+git rev-parse --verify --quiet refs/heads/main >/dev/null && git fetch origin main:main || echo "ローカルの main を進められませんでした。"  # main があるときだけ進める。
 git status --short                         # 未コミットの変更が無いこと。
 bash bin/check-fullwidth-parens.sh         # 全角の丸括弧が無いこと。
 bash bin/check-windows-script-encoding.sh  # .ps1 が BOM 付きの UTF-8 で、.bat が ASCII だけであること。
@@ -29,8 +29,9 @@ git diff --name-only origin/main...HEAD    # 変更されたファイル。
 ```
 
 - `git fetch origin` のあとは、すべて `origin/main` と比べます。このリポジトリでは PR を GitHub でマージするので、ローカルの `main` は古いままのことが多いためです。`git fetch origin` で更新した `origin/main` と比べれば、ローカルの `main` の新しさに左右されません。
-- `git fetch origin main:main` で、ブランチを切り替えずに、ローカルの `main` を `origin/main` まで進めます。`/code-review` はローカルの `main` と比べることがあり、続けて行う `/squash-commits` もローカルの `main` を基点にするためです。`main` がそろっていれば、どちらと比べても同じ差分になります。
-- `git fetch origin main:main` が失敗したとき (ローカルの `main` に `origin/main` にないコミットがある、など) は、先に進まずユーザーに伝えます。
+- `git fetch origin main:main` で、ブランチを切り替えずに、ローカルの `main` を `origin/main` まで進めます。`/code-review` はローカルの `main` と比べることがあり、続けて行う `/squash-commits` もローカルの `main` を基点にするためです。`main` がそろっていれば、どちらと比べても同じ差分になります。この `git fetch origin main:main` は、main の更新をユーザーの確認を取ってから helper が行う決まり (`.claude/agents/helper.md` の「できること」。`/post-merge-cleanup` も同じ決まりです) の例外として、ローカルの `main` があるときだけ、supervisor が確認なしで実行します。
+- 出力にこの文 (ローカルの main を進められませんでした。) が出たときは、`main` がないか、`git fetch origin main:main` が失敗しています。どちらのときも先に進まず、ユーザーに伝えます。見分けるには、`git rev-parse --verify --quiet refs/heads/main` を別に実行し、`main` があるかを確かめます。
+- ローカルの `main` がないときに `git fetch origin main:main` を実行しないのは、git 2.52.0 で、ローカルの `main` を消した使い捨てのクローンに実行すると、`refs/heads/main` が作られたためです。ブランチの作成は、ユーザーの確認を取ってから helper が行う決まりです。
 - `git fetch origin` が失敗したときは、`origin/main` が古いまま比べることになるので、先に進まずユーザーに伝えます。
 - 未コミットの変更がある場合は、先にコミットするかをユーザーに聞きます。差分に含まれない変更は、確認の対象になりません。
 - `bin/check-fullwidth-parens.sh` が 1 で終わった (全角の丸括弧が見つかった) ときは、`/code-review` より先に、見つかった箇所を `.claude/rules/writing-style.md` の決まりで半角に直します。コメント、ドキュメント、Claude への指示のファイルの中なら、文体のルールへの違反の修正なので、自明な修正として扱います。コードの文字列の中は、手順 4 の線引きで仕分けます。確認が必要なものは、ユーザーに聞いてから直します。直すときは手順 5 と同じ流れ (worker → reviewer → helper のコミット) で行い、コミットしたあとにスクリプトをもう一度実行して、0 で終わることを確かめてから手順 2 に進みます。

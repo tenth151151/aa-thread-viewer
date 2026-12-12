@@ -6,7 +6,7 @@ description: PR が main にマージされたあとに、ローカルの main �
 # PR をマージしたあとの後片付け
 
 PR が main にマージされたあとに、ローカルの main を更新し、マージ済みのブランチとバックアップのタグを片付けます。そのあと、マージした PR と Issue をふりかえり、見つけた点を記録に貯めて、同じ種類の点が 2 回目になったときに、スキルやルールへの反映を提案します。
-実行するのは supervisor (監督) です。ブランチの切り替え、main の更新、タグやブランチの削除、`.tmp/` の下のディレクトリの削除は、ユーザーの確認を取ってから helper が行う決まりです (`CLAUDE.md`、`.claude/rules/upstream-skills.md`、`.claude/agents/helper.md` の「できること」)。
+実行するのは supervisor (監督) です。ブランチの切り替え、main の更新、タグやブランチの削除、`.tmp/` の下のディレクトリの削除は、ユーザーの確認を取ってから helper が行う決まりです (4 つとも `.claude/agents/helper.md` の「できること」に書いてあります。ブランチの切り替えは `.claude/rules/upstream-skills.md` の「編集とコミット」にも、`.tmp/` の下の片付けは `CLAUDE.md` にも書いてあります)。ただし、`/pre-pr-check` の手順 1 の `git fetch origin main:main` は例外です (`.claude/skills/pre-pr-check/SKILL.md`)。
 
 ## 1. 状態を調べる
 
