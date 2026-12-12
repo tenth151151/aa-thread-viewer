@@ -217,7 +217,7 @@ configurations
     }
 
 // Hilt の注釈プロセッサのクラスパス (hiltAnnotationProcessorDebug など) の kotlin-metadata-jvm を、カタログの Kotlin の版に引き上げる。
-// 推移的に入っている版を上げるだけで、依存は足さない。KSP のクラスパスには足さない。理由と確かめた範囲は .claude/rules/architecture.md の「Hilt の注意」にある。
+// 推移的に入っている版を上げるだけで、依存は足さない。KSP のクラスパスには足さない。理由と確かめた範囲は .claude/rules/build-upgrades.md の「Hilt の注意」にある。
 configurations
     .matching { it.name.startsWith("hiltAnnotationProcessor") }
     .configureEach {
