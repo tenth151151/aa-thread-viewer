@@ -1,6 +1,8 @@
 package io.github.tenth151151.aathreadviewer.data
 
+import kotlinx.coroutines.flow.Flow
 import java.io.IOException
+import java.io.InputStream
 
 /**
  * 板ごとのファイル (`SETTING.TXT` と `subject.txt`) を保存するデータ源。
@@ -40,4 +42,37 @@ interface BoardFileStore {
         directoryName: String,
         bytes: ByteArray,
     )
+
+    /**
+     * 板のディレクトリ [directoryName] (`BoardUrl.directoryName`) の `dat/<[threadKey]>.dat` を読み、ストリームを [block] に渡して、[block] の結果を返す。
+     * ストリームは、[block] が終わったら閉じる。ファイルがないとき (板のディレクトリや `dat/` がないときを含む) だけ、[block] を呼ばずに null を返す。
+     * 読めないときは [IOException] を投げる。`dat/<[threadKey]>.dat` が普通のファイルでないとき (ディレクトリなど) と、途中の `dat` が、ディレクトリではないときも、読めないときに含める。[block] の中で起きた例外は、そのまま投げる。
+     * [threadKey] が数字だけ (`[0-9]+`) でないときは、ファイルに触らずに [IllegalArgumentException] を投げる。この例外は呼び出し側の誤りを示すので、呼び出し側は捕まえない。
+     */
+    suspend fun <T> readDat(
+        directoryName: String,
+        threadKey: String,
+        block: (stream: InputStream) -> T,
+    ): T?
+
+    /**
+     * [bytes] を、板のディレクトリ [directoryName] の `dat/<[threadKey]>.dat` として保存する。
+     * ディレクトリ (`dat/` を含む) がなければ作り、あれば使う。同じ名前のファイルがすでにあれば置き換える。
+     * 保存できないときは [IOException] を投げる。このとき、前のファイルは変えない。
+     * [threadKey] が数字だけ (`[0-9]+`) でないときは、ファイルに触らずに [IllegalArgumentException] を投げる。この例外は呼び出し側の誤りを示すので、呼び出し側は捕まえない。
+     */
+    suspend fun saveDat(
+        directoryName: String,
+        threadKey: String,
+        bytes: ByteArray,
+    )
+
+    /**
+     * 板のディレクトリ [directoryName] の `dat/` の下にある、保存済みの dat のキーの集合を出す。
+     * 集め始めたときに、今の集合を 1 回出す。そのあと、同じインスタンスの [saveDat] で保存できたときに、新しい集合を出す。
+     * 別のインスタンスや、ほかのプロセスによる変更では出さない。
+     * 数えるのは、名前が `<数字だけ>.dat` のファイルだけ。ディレクトリや `dat/` がないときは、空の集合を出す。
+     * 一覧を読めないときも、空の集合を出し、例外を Flow から外に出さない。
+     */
+    fun savedDatKeys(directoryName: String): Flow<Set<String>>
 }
