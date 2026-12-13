@@ -6,7 +6,7 @@ description: PR が main にマージされたあとに、ローカルの main �
 # PR をマージしたあとの後片付け
 
 PR が main にマージされたあとに、ローカルの main を更新し、マージ済みのブランチとバックアップのタグを片付けます。そのあと、マージした PR と Issue をふりかえり、見つけた点を記録に貯めて、同じ種類の点が 2 回目になったときに、スキルやルールへの反映を提案します。
-実行するのは supervisor (監督) です。ブランチの切り替え、main の更新、タグやブランチの削除、`.tmp/` の下のディレクトリの削除は、ユーザーの確認を取ってから helper が行う決まりです (4 つとも `.claude/agents/helper.md` の「できること」に書いてあります。ブランチの切り替えは `.claude/rules/upstream-skills.md` の「編集とコミット」にも、`.tmp/` の下の片付けは `CLAUDE.md` にも書いてあります)。ただし、`/pre-pr-check` の手順 1 の `git fetch origin main:main` は例外です (`.claude/skills/pre-pr-check/SKILL.md`)。
+実行するのは supervisor (監督) です。ブランチの切り替え、main の更新、タグやブランチの削除、`.tmp/` の下のディレクトリの削除は、ユーザーの確認を取ってから helper が行う決まりです (4 つとも `.claude/agents/helper.md` の「できること」の節に書いてあります。ブランチの切り替えは `.claude/rules/upstream-skills.md` の「編集とコミット」の節にも、`.tmp/` の下の片付けは `CLAUDE.md` にも書いてあります)。ただし、`/pre-pr-check` の手順 1 の `git fetch origin main:main` は例外です (`.claude/skills/pre-pr-check/SKILL.md`)。
 
 ## 1. 状態を調べる
 
@@ -234,7 +234,7 @@ supervisor が自分で `git status -sb`、`git branch -vv`、`git tag -l 'backu
 - main がどのコミットまで進んだか。
 - 消したタグとブランチ。消さなかったものがあれば、その理由。
 - 消した `.tmp/` の下のディレクトリと、残っているもの (出し直した一覧のとおり)。残したものがあれば、その理由。
-- 手順 1 で見つけた、開いている wayfinder のチケット。`docs/agents/issue-tracker.md` の「Resolve」の手順で閉じることを案内します。wayfinder のチケットには `Closes` を書かないので、マージでは閉じないためです。Resolve は Issue への書き込み (コメント、クローズ、マップの本文の書き換え) なので、案内だけで書き込まず、チケットごとに文面をユーザーに見せて確認を取ってから行います (`.claude/rules/upstream-skills.md` の「Issue」の節)。Resolve は地図の本文を書き換えるので、同じ地図のチケットが複数あるときは、1 件ずつ順に行います (並行して書き換えず、書き換える直前に読み直します。`docs/agents/issue-tracker.md` と、上の `upstream-skills.md` の節のとおりです)。該当するものがなければ、ないと一言伝えます。
+- 手順 1 で見つけた、開いている wayfinder のチケット。`docs/agents/issue-tracker.md` の「Resolve」の項の手順で閉じることを案内します。wayfinder のチケットには `Closes` を書かないので、マージでは閉じないためです。Resolve は Issue への書き込み (コメント、クローズ、マップの本文の書き換え) なので、案内だけで書き込まず、チケットごとに文面をユーザーに見せて確認を取ってから行います (`.claude/rules/upstream-skills.md` の「Issue」の節)。Resolve は地図の本文を書き換えるので、同じ地図のチケットが複数あるときは、1 件ずつ順に行います (並行して書き換えず、書き換える直前に読み直します。`docs/agents/issue-tracker.md` と、上の `upstream-skills.md` の節のとおりです)。該当するものがなければ、ないと一言伝えます。
 
 報告のあと、手順 5 に進みます。
 
@@ -283,8 +283,8 @@ supervisor が自分で `git status -sb`、`git branch -vv`、`git tag -l 'backu
 
 見つけた点は、すぐには反映を提案せず、ローカルの記録に貯めます。決まりを増やしすぎないためです。公式のガイドラインは、決まりを足すきっかけとして、2 回目を挙げています。
 
-- https://code.claude.com/docs/en/memory の「When to add to CLAUDE.md」の節は、"Claude makes the same mistake a second time" と、"You type the same correction or clarification into chat that you typed last session" を挙げています。同じページは、"Longer files consume more context and reduce adherence." とも書いています。
-- https://code.claude.com/docs/en/best-practices の「Keep CLAUDE.md short」の節は、足すものの例に "Anything you've had to correct twice already" を挙げ、"every line in it takes a little of Claude's attention on every task, whether it's relevant or not." と書いています。同じページは、"If you keep adding emphasis to a CLAUDE.md line and Claude still misses it, that's a sign the line belongs in a hook." とも書いています。
+- https://code.claude.com/docs/en/memory の「When to add to CLAUDE.md」の見出しの下は、"Claude makes the same mistake a second time" と、"You type the same correction or clarification into chat that you typed last session" を挙げています。同じページは、"Longer files consume more context and reduce adherence." とも書いています。
+- https://code.claude.com/docs/en/best-practices の「Keep CLAUDE.md short」の見出しの下は、足すものの例に "Anything you've had to correct twice already" を挙げ、"every line in it takes a little of Claude's attention on every task, whether it's relevant or not." と書いています。同じページは、"If you keep adding emphasis to a CLAUDE.md line and Claude still misses it, that's a sign the line belongs in a hook." とも書いています。
 - 公式に、1 回の失敗では足さないとはっきり書いたところは、見つかっていません。数として出てくるのは 2 回目だけです。閾値を 2 にするのは、これにもとづいてこのプロジェクトで決めたことです。
 
 記録の決まりは、次のとおりです。

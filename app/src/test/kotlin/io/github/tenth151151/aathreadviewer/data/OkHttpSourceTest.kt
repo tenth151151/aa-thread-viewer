@@ -109,7 +109,7 @@ class OkHttpSourceTest {
     @Test
     fun `取る前に渡されたディスパッチャーへ切り替える`() =
         runTest {
-            // 仕事を溜めるだけで、手で動かすまで実行しないディスパッチャーを渡す。理由は、/tdd スキルの「ディスパッチャーを受け取るクラスのテスト」を見る。
+            // 仕事を溜めるだけで、手で動かすまで実行しないディスパッチャーを渡す。理由は、/tdd スキルの「ディスパッチャーを受け取るクラスのテスト」の節を見る。
             val workerDispatcher = ManualDispatcher()
             server.enqueue(body("abc"))
             val source = OkHttpSource(client = OkHttpClient(), dispatcher = workerDispatcher)

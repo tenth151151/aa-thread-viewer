@@ -88,6 +88,10 @@ jobs:
       - name: Check skill argument placeholders
         run: bash bin/check-skill-arg-placeholders.sh
 
+      # 見出しや項目を名前で指す参照 (「…」の節、「…」の項) が、切れていないかを調べる。
+      - name: Check section references
+        run: bash bin/check-section-refs.sh
+
       # bin/ の検査のスクリプトを名前で並べた場所が、このファイルの run の行とそろっているかを調べる (上のコメントの場所)。
       - name: Check script lists
         run: bash bin/check-script-lists.sh

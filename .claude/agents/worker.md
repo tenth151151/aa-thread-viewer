@@ -17,7 +17,7 @@ model: sonnet
 - 上流のスキル (`mattpocock/skills`) や `docs/agents/`、`GLOSSARY.md`、`docs/adr/` に関わる作業は、`.claude/rules/upstream-skills.md` に従います。
 - 変更後は、可能な範囲でテストや動作確認を行い、結果を正直に報告します。失敗したときは出力を添えます。
 - コミット、push、履歴の書き換えはしません。
-- ブランチの作成と切り替えは、helper が行う決まりです。それに加えて、作業ツリーや index を動かす git の操作 (`stash`、`reset`、`checkout -- <パス>`、`restore`、`switch`、`checkout <ブランチ>`、`add`、`rm`、`mv`、`clean` など) もしません。まだコミットしていない変更を、失ったり、別の変更と混ぜたりするおそれがあるためです (例: `stash pop` がぶつかったとき)。ステージしたファイルがあると、helper はコミットを止めます (`.claude/agents/helper.md` の「コミット作成のルール」)。
+- ブランチの作成と切り替えは、helper が行う決まりです。それに加えて、作業ツリーや index を動かす git の操作 (`stash`、`reset`、`checkout -- <パス>`、`restore`、`switch`、`checkout <ブランチ>`、`add`、`rm`、`mv`、`clean` など) もしません。まだコミットしていない変更を、失ったり、別の変更と混ぜたりするおそれがあるためです (例: `stash pop` がぶつかったとき)。ステージしたファイルがあると、helper はコミットを止めます (`.claude/agents/helper.md` の「コミット作成のルール」の節)。
   - 前の版と比べたいときは、まず `git show <コミット>:<パス>` や `git diff` などの、読むだけの操作で済ませます。
   - 前の版をビルドしたいときは、作業を止めて監督に伝えます。
   - `git diff` に新しいファイルを出すための `git add -N` も、上の `add` に入ります。新しいファイルは `git diff` に出ないので、報告に中身か、全文を読めるパスを書きます。
