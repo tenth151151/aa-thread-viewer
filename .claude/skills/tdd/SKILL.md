@@ -95,7 +95,7 @@ Kotlin のコンパイラの警告は、`check` だけでなく、テストの�
 
 ## ディスパッチャーを受け取るクラスのテスト
 
-ディスパッチャーをコンストラクタで受け取るクラス (決まりは `.claude/rules/architecture.md` の「スレッドの切り替え」) は、渡したディスパッチャーで処理が動くことを、仕事を溜めるだけで手で動かすまで実行しないディスパッチャーで確かめます。`ManualDispatcher` は、`app/src/test/kotlin/io/github/tenth151151/aathreadviewer/data/ManualDispatcher.kt` の、パッケージ `data` の public のクラスです。ほかのパッケージのテストで使うときは、import します。例は、`DefaultThreadRepositoryTest` の「データ源を読む前に渡されたディスパッチャーへ切り替える」のテストと、`OkHttpSourceTest`、`FileBoardFileStoreTest`、`DefaultBoardRepositoryTest` の、渡されたディスパッチャーへ切り替えるテストです。
+ディスパッチャーをコンストラクタで受け取るクラス (決まりは `.claude/rules/architecture.md` の「スレッドの切り替え」の節) は、渡したディスパッチャーで処理が動くことを、仕事を溜めるだけで手で動かすまで実行しないディスパッチャーで確かめます。`ManualDispatcher` は、`app/src/test/kotlin/io/github/tenth151151/aathreadviewer/data/ManualDispatcher.kt` の、パッケージ `data` の public のクラスです。ほかのパッケージのテストで使うときは、import します。例は、`DefaultThreadRepositoryTest` の「データ源を読む前に渡されたディスパッチャーへ切り替える」のテストと、`OkHttpSourceTest`、`FileBoardFileStoreTest`、`DefaultBoardRepositoryTest` の、渡されたディスパッチャーへ切り替えるテストです。
 
 1. `ManualDispatcher` を渡したクラスを作ります。
 2. `async` で、対象の関数を呼びます。
@@ -116,7 +116,7 @@ worker は、次のことを報告します。
 - 既存の本体を変えた場合の赤: 実行したコマンドと、期待値の不一致で失敗した抜粋。
 - 緑: 実行したコマンドと、`BUILD SUCCESSFUL` および XML の `tests` と `failures` の値。
 - リファクタリングをしたときは、その内容と実行結果。
-- コミットの前: `bash bin/check-fullwidth-parens.sh` と `bash bin/check-windows-script-encoding.sh` と `bash bin/check-skill-arg-placeholders.sh` と `./gradlew check assembleDebug koverLog koverXmlReport koverHtmlReport --continue` の実行結果 (`BUILD SUCCESSFUL` か、失敗の抜粋)。
+- コミットの前: `bash bin/check-fullwidth-parens.sh` と `bash bin/check-windows-script-encoding.sh` と `bash bin/check-skill-arg-placeholders.sh` と `bash bin/check-section-refs.sh` と `./gradlew check assembleDebug koverLog koverXmlReport koverHtmlReport --continue` の実行結果 (`BUILD SUCCESSFUL` か、失敗の抜粋)。
 - 実行できなかった確認があるときは、そう明記します。
 
 ## reviewer の確認手順
@@ -142,12 +142,14 @@ reviewer は読み取り専用で、実物のファイルを変えません。
 bash bin/check-fullwidth-parens.sh
 bash bin/check-windows-script-encoding.sh
 bash bin/check-skill-arg-placeholders.sh
+bash bin/check-section-refs.sh
 ./gradlew check assembleDebug koverLog koverXmlReport koverHtmlReport --continue
 ```
 
 - `bin/check-fullwidth-parens.sh` は、全角の丸括弧 (U+FF08、U+FF09) が残っていないかを調べます。見つかったときは、`.claude/rules/writing-style.md` に従って半角に直します。
 - `bin/check-windows-script-encoding.sh` は、`.ps1` が BOM 付きの UTF-8 で、`.bat` が ASCII だけかを調べます。決まりに反するファイルが見つかったときは、README の決まりのとおりに直す必要があります。保存し直すと挙動が変わるので、worker は自分で直さず、supervisor に伝えます。直してよいかは supervisor が決めます。
 - `bin/check-skill-arg-placeholders.sh` は、`.claude/skills/` の `SKILL.md` に、ドルの記号に数字や `ARGUMENTS` が続く書き方がないかを調べます。スキルを引数つきで呼ぶと、その書き方は渡した引数の語に置き換わり、コマンドが壊れるためです。見つかったときの直し方は、位置の引数を使わず変数を読む形に、awk はフィールドの指定を使わない形にすることです (例は、`.claude/skills/emulator-check/SKILL.md` の `evidence_path` です)。ただし、直すとコマンドの動きが変わりうるので、worker は自分で直さず、supervisor に伝えます。直してよいかは supervisor が決めます。
+- `bin/check-section-refs.sh` は、見出しや項目を名前で指す参照が、指す先にあるかを調べます。見つかったときは、`.claude/rules/writing-style.md` の「見出しと項目を指す書き方」の節に従って直します。
 - `check` には、単体テスト、Android Lint (警告もエラー。テストのコードと生成されたコードも調べます。`checkTestSources`、`checkGeneratedSources`)、`spotlessCheck`、Kover の基準値の検査 (`koverVerify`。行のカバレッジが 80% 未満なら失敗します) が含まれます。lint の警告で失敗したときも、`.claude/rules/tdd.md` の決まりのとおり、コードを直します。Kotlin のコンパイラの警告も、エラーになります (`allWarningsAsErrors` と `extraWarnings`。使っていない変数なども含みます)。この設定は、テストの実行とコンパイルでも効きます (「警告によるコンパイルエラー」の節を参照)。警告で失敗したときの扱いは、「警告によるコンパイルエラー」の節のとおりです。
 - format の崩れで失敗したときは、`./gradlew spotlessApply` で直し、もう一度実行します。
 - 緑とリファクタリングの途中は、`./gradlew :app:testDebugUnitTest --rerun` で確認します。

@@ -3,7 +3,7 @@
 # check-skill-arg-placeholders.sh
 #   スキルの本文に、引数の置き換えの対象になる書き方が入っていないかを調べるスクリプト。
 #   Claude Code は、スキルを引数つきで呼ぶと、SKILL.md の本文の次の書き方を、渡した引数の語に
-#   置き換える (公式の Skills のページの「Available string substitutions」の節)。
+#   置き換える (公式の Skills のページの「Available string substitutions」の見出しの下)。
 #   シェルや awk のコマンドがこの書き方を含むと、引数つきで呼んだときに壊れる。
 #   - ドルの記号のあとに数字が続くもの (シェルの位置の引数、awk のフィールドの指定など)。
 #   - ドルの記号のあとに ARGUMENTS が続くもの ($ARGUMENTS[0] の形を含む)。
@@ -29,7 +29,7 @@
 # ※ frontmatter の arguments で宣言した名前 (ドルの記号のあとに名前が続く書き方) は調べない。
 #    今は、どの SKILL.md にも arguments がない。
 # ※ ドルの記号、波括弧、数字の形 (${1} など) は調べない。公式の Skills のページの「Available string
-#    substitutions」の節に、その形が載っていないため。置き換わるかは確かめていない。
+#    substitutions」の見出しの下に、その形が載っていないため。置き換わるかは確かめていない。
 # ※ わざと引数を使うスキルを作るときは、この検査を直す前に、ユーザーに相談する。
 # ※ ファイルは書き換えない。
 # ※ CI と、git の pre-push のフック (.githooks/pre-push) から呼ばれる。

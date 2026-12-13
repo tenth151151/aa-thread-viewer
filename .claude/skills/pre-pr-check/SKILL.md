@@ -26,13 +26,15 @@ bash bin/check-windows-script-encoding.sh  # .ps1 が BOM 付きの UTF-8 で、
 echo "check-windows-script-encoding.sh の終了コード: $?"
 bash bin/check-skill-arg-placeholders.sh  # スキルの本文に、引数つきで呼んだときに置き換わる書き方が無いこと。
 echo "check-skill-arg-placeholders.sh の終了コード: $?"
+bash bin/check-section-refs.sh  # 見出しや項目を名前で指す参照が、切れていないこと。
+echo "check-section-refs.sh の終了コード: $?"
 git branch --show-current
 git log --oneline origin/main..HEAD        # 確認の対象。
 git diff --name-only origin/main...HEAD    # 変更されたファイル。
 ```
 
 - `git fetch origin` のあとは、すべて `origin/main` と比べます。このリポジトリでは PR を GitHub でマージするので、ローカルの `main` は古いままのことが多いためです。`git fetch origin` で更新した `origin/main` と比べれば、ローカルの `main` の新しさに左右されません。
-- `git fetch origin main:main` で、ブランチを切り替えずに、ローカルの `main` を `origin/main` まで進めます。`/code-review` はローカルの `main` と比べることがあり、続けて行う `/squash-commits` もローカルの `main` を基点にするためです。`main` がそろっていれば、どちらと比べても同じ差分になります。この `git fetch origin main:main` は、main の更新をユーザーの確認を取ってから helper が行う決まり (`.claude/agents/helper.md` の「できること」。`/post-merge-cleanup` も同じ決まりです) の例外として、ローカルの `main` があるときだけ、supervisor が確認なしで実行します。
+- `git fetch origin main:main` で、ブランチを切り替えずに、ローカルの `main` を `origin/main` まで進めます。`/code-review` はローカルの `main` と比べることがあり、続けて行う `/squash-commits` もローカルの `main` を基点にするためです。`main` がそろっていれば、どちらと比べても同じ差分になります。この `git fetch origin main:main` は、main の更新をユーザーの確認を取ってから helper が行う決まり (`.claude/agents/helper.md` の「できること」の節。`/post-merge-cleanup` も同じ決まりです) の例外として、ローカルの `main` があるときだけ、supervisor が確認なしで実行します。
 - 出力にこの文 (ローカルの main を進められませんでした。) が出たときは、`main` がないか、`git fetch origin main:main` が失敗しています。どちらのときも先に進まず、ユーザーに伝えます。見分けるには、`git rev-parse --verify --quiet refs/heads/main` を別に実行し、`main` があるかを確かめます。
 - ローカルの `main` がないときに `git fetch origin main:main` を実行しないのは、git 2.52.0 で、ローカルの `main` を消した使い捨てのクローンに実行すると、`refs/heads/main` が作られたためです。ブランチの作成は、ユーザーの確認を取ってから helper が行う決まりです。
 - 出力にこの文 (origin を取得できませんでした。) が出たときは、`git fetch origin` が失敗しており、`origin/main` が古いまま比べることになるので、先に進まずユーザーに伝えます。
@@ -43,6 +45,8 @@ git diff --name-only origin/main...HEAD    # 変更されたファイル。
 - `bin/check-windows-script-encoding.sh` の終了コードの出力が 2 以上だったときは、検査そのものが失敗しており、結果が分かりません。問題なしとは扱わず、先に進まずユーザーに伝えます。
 - `bin/check-skill-arg-placeholders.sh` の終了コードの出力が 1 だった (スキルの本文に、ドルの記号に数字や `ARGUMENTS` が続く書き方が見つかった) ときは、`/code-review` より先に直します。位置の引数を使わず変数を読む形に直すなど、スキルのコマンドの書き方を変える修正で、コマンドの動きが変わりうるので、手順 4 の線引きの「確認が必要」として、ユーザーに聞いてから直します。直すときは手順 5 と同じ流れ (worker → reviewer → helper のコミット) で行い、コミットしたあとにスクリプトをもう一度実行して、0 で終わることを確かめてから手順 2 に進みます。
 - `bin/check-skill-arg-placeholders.sh` の終了コードの出力が 2 以上だったときは、検査そのものが失敗しており、結果が分かりません。問題なしとは扱わず、先に進まずユーザーに伝えます。
+- `bin/check-section-refs.sh` の終了コードの出力が 1 だった (切れた参照が見つかった) ときは、`/code-review` より先に直します。書き方の決まりは、`.claude/rules/writing-style.md` の「見出しと項目を指す書き方」の節にあります。自明な修正として扱うのは、書き方の決まり (「の節」「の項」「の見出し」) に合わせて、参照の後ろの語だけを直すものです。手順 4 は、`.claude/` 配下の指示のファイルの内容の変更を、文体のルールへの違反の修正を除いて「確認が必要」としており、後ろの語を決まりに合わせる直しは、この文体のルールへの違反の修正に当たるためです。指す見出しや項目を選び直すものと、見出しの名前を変えるものは、手順 4 の線引きの「確認が必要」として、ユーザーに聞いてから直します。直すときは手順 5 と同じ流れ (worker → reviewer → helper のコミット) で行い、コミットしたあとにスクリプトをもう一度実行して、0 で終わることを確かめてから手順 2 に進みます。
+- `bin/check-section-refs.sh` の終了コードの出力が 2 以上だったときは、検査そのものが失敗しており、結果が分かりません。問題なしとは扱わず、先に進まずユーザーに伝えます。
 - 次に、差分に、コンテナで動かせないファイルがあるかを判断します。コンテナでは、Windows PowerShell でスクリプトを実行できず、コンテナの作り直しもできないため、確かめずに PR を出すおそれがあるためです。
 
   ```bash
@@ -96,7 +100,7 @@ git diff --name-only origin/main...HEAD    # 変更されたファイル。
   - ホストでの確認と、エミュレータでの確認が両方あるときは、どちらも `/code-review` より前に行います。
     - いつも、ホストでの確認を先にし、そのあとにエミュレータでの確認をします。
     - 理由は、ホストでの確認が、エミュレータでの確認が頼る環境を変えることがあるためです。たとえば `bin/windows/` のスクリプトは、エミュレータが動いていなければ起動し、adb server を用意します。`.devcontainer/` の変更は、コンテナを作り直すと、コンテナの中の環境を変えます。変えたあとの環境で、エミュレータでの確認をします。
-    - 1 度にまとめて聞いてかまわないのは、ホストでの確認の頼みと、エミュレータの用意の頼みだけです。エミュレータの用意の頼みとは、エミュレータでの確認を始める前に、ホストでエミュレータを起動し、コンテナの `adb` からつながるようにしておいてもらう頼みです。つなぎ方は `README.md` の「エミュレータ (Windows)」にあります。エミュレータが止まったときの選択肢は、止まったときに聞きます。
+    - 1 度にまとめて聞いてかまわないのは、ホストでの確認の頼みと、エミュレータの用意の頼みだけです。エミュレータの用意の頼みとは、エミュレータでの確認を始める前に、ホストでエミュレータを起動し、コンテナの `adb` からつながるようにしておいてもらう頼みです。つなぎ方は `README.md` の「エミュレータ (Windows)」の節にあります。エミュレータが止まったときの選択肢は、止まったときに聞きます。
     - エミュレータでの確認は、ホストでの確認が終わってから始めます。ここでの「終わる」は、確かめ終わったときと、確かめていないと PR の本文に書いて進めると決まったときの両方です。
   - エミュレータでの確認で問題が見つかったときは、ホストでの確認と同じく、直し方をユーザーに決めてもらってから直します。直すときは、worker → reviewer → helper のコミットの流れで行い、もう一度エミュレータでの確認を頼みます。直した差分が、ホストでの確認の対象にも当たるときは、そちらも頼みます (この手順の、コンテナで動かせないファイルの見分け方と同じ判断です)。両方頼むときは、ホストでの確認を先にします。直したものは、手順 2 の `/code-review` (high) の対象に入ります。
 - 最後に、開いている Issue のうち、このブランチの差分で片付くものを探します。片付く Issue を PR の本文の `Closes #<番号>` で閉じ忘れると、マージのあとも Issue が開いたまま残るためです。読むだけの `gh` の呼び出しにし、Issue への書き込みはしません。
@@ -106,7 +110,7 @@ git diff --name-only origin/main...HEAD    # 変更されたファイル。
   ```
 
   - 一覧の Issue の番号、タイトル、ラベルを、手順 1 で見た差分 (`git log --oneline origin/main..HEAD` と `git diff --name-only origin/main...HEAD`、必要なら差分の中身) と比べ、片付きそうな候補をしぼります。
-  - 候補だけを、本文とコメントまで読みます。トリアージで決まった受け入れ条件 (`## Agent Brief` など) は、コメントにあるためです。読み方は `docs/agents/issue-tracker.md` の「Issue を読む」のとおりです。
+  - 候補だけを、本文とコメントまで読みます。トリアージで決まった受け入れ条件 (`## Agent Brief` など) は、コメントにあるためです。読み方は `docs/agents/issue-tracker.md` の「Issue を読む」の項のとおりです。
 
     ```bash
     gh issue view <番号> --json title,body,labels,comments,author,createdAt,updatedAt
@@ -115,7 +119,7 @@ git diff --name-only origin/main...HEAD    # 変更されたファイル。
   - 読んだ本文とコメントを差分と比べ、Issue の求めることが満たされるかを判断します。
   - `gh issue list` や `gh issue view` が失敗したとき (認証、ネットワーク、レート制限など) は、空の結果を「見つからなかった」とは扱いません。先に進まずに、ユーザーに伝えます。`git fetch` が失敗したときと同じ扱いです。
   - 判断できないものは、候補として挙げ、ユーザーに聞きます。
-  - ラベル `wayfinder:<type>` が付いたチケット (地図 `wayfinder:map` のサブ Issue) は、`Closes` の候補にしません。`Closes` を書かない決まりで、マージのあとに `docs/agents/issue-tracker.md` の「Resolve」の手順で閉じるためです (`.claude/agents/supervisor.md`)。片付きそうなときは、「Resolve で閉じるもの」として分けて挙げます。サブ Issue の関係ではなくラベルで見分けるのは、本文の `Part of #<番号>` の行で関係を表した古いチケットも拾うためです。
+  - ラベル `wayfinder:<type>` が付いたチケット (地図 `wayfinder:map` のサブ Issue) は、`Closes` の候補にしません。`Closes` を書かない決まりで、マージのあとに `docs/agents/issue-tracker.md` の「Resolve」の項の手順で閉じるためです (`.claude/agents/supervisor.md`)。片付きそうなときは、「Resolve で閉じるもの」として分けて挙げます。サブ Issue の関係ではなくラベルで見分けるのは、本文の `Part of #<番号>` の行で関係を表した古いチケットも拾うためです。
   - 手順 5 で差分が変わったときは、手順 5 の指示のとおり、変わった差分でも片付く Issue が変わらないかを見直します。
   - ラベル `wayfinder:map` が付いた地図が片付くように見えたときも、`Closes` の候補にしません。「判断できないもの」として分けて挙げ、ユーザーに聞きます。
   - 見つけた Issue と、見つからなかったことは、手順 6 で報告します。`Closes #<番号>` を PR の本文に書くかは、ユーザーに確かめます。
@@ -151,7 +155,7 @@ git diff --name-only origin/main...HEAD | grep -E '^(CLAUDE\.md|\.mcp\.json)$|^\
 
 `claude doctor` の性質は、次のとおりです。
 
-- カレントディレクトリの settings ファイルを読んで検証します。permission のルールの書式の誤りや、値の型の誤りは、「Invalid settings」の節に出ます。
+- カレントディレクトリの settings ファイルを読んで検証します。permission のルールの書式の誤りや、値の型の誤りは、「Invalid settings」の見出しに出ます。
 - git に入っていない `.claude/settings.local.json` も検証するので、差分にないファイルの指摘が出ることがあります。そのときは、差分の問題ではないことを分けて報告します。
 - 問題があっても終了コードは 0 になります。**出力に「Invalid settings」があるかで判断します**。
 - 未知のキーは指摘しません。
