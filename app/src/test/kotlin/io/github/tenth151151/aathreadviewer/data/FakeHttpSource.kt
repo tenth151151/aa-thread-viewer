@@ -3,6 +3,7 @@ package io.github.tenth151151.aathreadviewer.data
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.io.InputStream
+import kotlin.time.Duration
 
 /**
  * [bytes] から作ったストリームをブロックに渡すか、[error] を投げるデータ源。
@@ -15,14 +16,17 @@ class FakeHttpSource(
 ) : HttpSource {
     val requestedUrls = mutableListOf<String>()
     val requestedMaxBytes = mutableListOf<Int>()
+    val requestedTimeouts = mutableListOf<Duration?>()
 
     override suspend fun <T> read(
         url: String,
         maxBytes: Int,
+        timeout: Duration?,
         block: (stream: InputStream) -> T,
     ): T {
         requestedUrls += url
         requestedMaxBytes += maxBytes
+        requestedTimeouts += timeout
         error?.let { throw it }
         return LimitedInputStream(ByteArrayInputStream(bytes), maxBytes).use(block)
     }

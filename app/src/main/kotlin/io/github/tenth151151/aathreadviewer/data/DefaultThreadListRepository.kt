@@ -56,7 +56,7 @@ class DefaultThreadListRepository
             // 上限超えは IOException の下位なので、先に捕まえる。runCatching は CancellationException も捕まえるので使わない。
             val bytes =
                 try {
-                    httpSource.read(board.subjectUrl, MAX_SUBJECT_BYTES) { it.readBytes() }
+                    httpSource.read(board.subjectUrl, MAX_SUBJECT_BYTES, null) { it.readBytes() }
                 } catch (_: FileTooLargeException) {
                     return ThreadListResult.Failed(ThreadListFailure.TooLarge)
                 } catch (_: IOException) {
