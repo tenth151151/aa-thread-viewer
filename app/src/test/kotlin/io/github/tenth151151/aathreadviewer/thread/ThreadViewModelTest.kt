@@ -40,7 +40,7 @@ class ThreadViewModelTest {
     fun `読み込みの間は読み込み中で、読めたら表示できるになる`() =
         runViewModelTest {
             val repository = FakeThreadRepository()
-            val viewModel = ThreadViewModel("content://example/thread.dat", repository)
+            val viewModel = ThreadViewModel(ThreadSource.LocalDat("content://example/thread.dat"), repository)
 
             advanceUntilIdle()
             assertEquals(ThreadUiState.Loading, viewModel.uiState.value)
@@ -58,7 +58,7 @@ class ThreadViewModelTest {
         fileName: String?,
     ): ThreadHeading {
         val repository = FakeThreadRepository()
-        val viewModel = ThreadViewModel("content://example/thread.dat", repository)
+        val viewModel = ThreadViewModel(ThreadSource.LocalDat("content://example/thread.dat"), repository)
         repository.result.complete(Result.success(LoadedThread(DatThread(title = title, posts = emptyList()), fileName)))
         advanceUntilIdle()
         return (viewModel.uiState.value as ThreadUiState.Success).heading
@@ -90,7 +90,7 @@ class ThreadViewModelTest {
 
     private suspend fun TestScope.uiStateAfterFailure(error: Throwable): ThreadUiState {
         val repository = FakeThreadRepository()
-        val viewModel = ThreadViewModel("content://example/thread.dat", repository)
+        val viewModel = ThreadViewModel(ThreadSource.LocalDat("content://example/thread.dat"), repository)
 
         advanceUntilIdle()
         assertEquals(ThreadUiState.Loading, viewModel.uiState.value)
@@ -130,5 +130,67 @@ class ThreadViewModelTest {
             val state = uiStateAfterFailure(IOException("読めません"))
 
             assertEquals(ThreadUiState.Error(ThreadLoadFailure.CannotOpen), state)
+        }
+
+    private val boardUrl = "https://example.com/board/"
+    private val threadKey = "1700000001"
+
+    @Test
+    fun `板のスレッドを渡すと板の URL とキーで板のスレッドを読み、端末の dat は読まない`() =
+        runViewModelTest {
+            val repository = FakeThreadRepository()
+            ThreadViewModel(ThreadSource.BoardThread(boardUrl, threadKey), repository)
+
+            advanceUntilIdle()
+
+            assertEquals(listOf(boardUrl to threadKey), repository.requestedBoardThreads)
+            assertEquals(emptyList<String>(), repository.requestedUris)
+        }
+
+    @Test
+    fun `板のスレッドが読めたら見出しとレスを出し、保存できなかったことも写す`() =
+        runViewModelTest {
+            val repository = FakeThreadRepository()
+            val viewModel = ThreadViewModel(ThreadSource.BoardThread(boardUrl, threadKey), repository)
+            val posts = listOf(Post.Readable(1, "n", "m", "d", "b"), Post.Unreadable(2))
+            repository.boardThreadResult.complete(
+                Result.success(LoadedThread(DatThread(title = "題", posts = posts), fileName = "1700000001.dat", saveFailed = true)),
+            )
+            advanceUntilIdle()
+
+            assertEquals(
+                ThreadUiState.Success(heading = ThreadHeading.Title("題"), posts = posts, saveFailed = true),
+                viewModel.uiState.value,
+            )
+        }
+
+    @Test
+    fun `保存できなかった知らせを出し終えたら、保存できなかったことを消す`() =
+        runViewModelTest {
+            val repository = FakeThreadRepository()
+            val viewModel = ThreadViewModel(ThreadSource.BoardThread(boardUrl, threadKey), repository)
+            val posts = listOf(Post.Readable(1, "n", "m", "d", "b"))
+            repository.boardThreadResult.complete(
+                Result.success(LoadedThread(DatThread(title = "題", posts = posts), fileName = null, saveFailed = true)),
+            )
+            advanceUntilIdle()
+
+            viewModel.saveFailedShown()
+
+            assertEquals(
+                ThreadUiState.Success(heading = ThreadHeading.Title("題"), posts = posts, saveFailed = false),
+                viewModel.uiState.value,
+            )
+        }
+
+    @Test
+    fun `板のスレッドを取れなかったら取れない原因のエラーになる`() =
+        runViewModelTest {
+            val repository = FakeThreadRepository()
+            val viewModel = ThreadViewModel(ThreadSource.BoardThread(boardUrl, threadKey), repository)
+            repository.boardThreadResult.complete(Result.failure(ThreadLoadException(ThreadLoadFailure.FetchFailed, "取れません")))
+            advanceUntilIdle()
+
+            assertEquals(ThreadUiState.Error(ThreadLoadFailure.FetchFailed), viewModel.uiState.value)
         }
 }

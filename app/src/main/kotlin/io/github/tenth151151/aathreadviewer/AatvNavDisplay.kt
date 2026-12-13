@@ -15,6 +15,7 @@ import io.github.tenth151151.aathreadviewer.boardlist.BoardListScreen
 import io.github.tenth151151.aathreadviewer.boardlist.BoardListViewModel
 import io.github.tenth151151.aathreadviewer.thread.ThreadKey
 import io.github.tenth151151.aathreadviewer.thread.ThreadScreen
+import io.github.tenth151151.aathreadviewer.thread.ThreadSource
 import io.github.tenth151151.aathreadviewer.thread.ThreadViewModel
 import io.github.tenth151151.aathreadviewer.threadlist.ThreadListKey
 import io.github.tenth151151.aathreadviewer.threadlist.ThreadListScreen
@@ -70,7 +71,7 @@ fun AatvNavDisplay(modifier: Modifier = Modifier) {
                     ThreadScreen(
                         viewModel =
                             hiltViewModel<ThreadViewModel, ThreadViewModel.Factory>(
-                                creationCallback = { it.create(key.uri) },
+                                creationCallback = { it.create(ThreadSource.LocalDat(key.uri)) },
                             ),
                     )
                 }

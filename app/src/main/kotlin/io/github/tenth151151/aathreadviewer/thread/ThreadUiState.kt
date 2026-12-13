@@ -25,6 +25,8 @@ sealed interface ThreadUiState {
     data class Success(
         val heading: ThreadHeading,
         val posts: List<Post>,
+        /** 板のスレッドを取れて解析できたのに保存できなかったとき true。 */
+        val saveFailed: Boolean = false,
     ) : ThreadUiState
 
     /** [failure] は、読めなかった原因。 */
