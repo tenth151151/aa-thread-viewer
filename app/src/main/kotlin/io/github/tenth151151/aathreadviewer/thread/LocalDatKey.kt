@@ -5,6 +5,6 @@ import kotlinx.serialization.Serializable
 
 /** [uri] は、選んだ dat のファイルの Uri を文字列にしたもの。 */
 @Serializable
-data class ThreadKey(
+data class LocalDatKey(
     val uri: String,
 ) : NavKey

@@ -2,6 +2,8 @@ package io.github.tenth151151.aathreadviewer
 
 import androidx.navigation3.runtime.NavKey
 import io.github.tenth151151.aathreadviewer.boardlist.BoardListKey
+import io.github.tenth151151.aathreadviewer.thread.BoardThreadKey
+import io.github.tenth151151.aathreadviewer.thread.LocalDatKey
 import io.github.tenth151151.aathreadviewer.threadlist.ThreadListKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -11,6 +13,7 @@ import org.junit.Test
 class BackStackTest {
     private val boardA = ThreadListKey("https://example.com/a/", "A")
     private val boardB = ThreadListKey("https://example.com/b/", "B")
+    private val boardThread = BoardThreadKey("https://example.com/a/", "1700000001")
 
     @Test
     fun `板一覧が一番上のときは積む`() {
@@ -50,5 +53,30 @@ class BackStackTest {
 
         assertTrue(stack.pushThreadList(boardA))
         assertEquals(listOf<NavKey>(boardA), stack)
+    }
+
+    @Test
+    fun `スレッド一覧が一番上のときはスレッドの画面を積む`() {
+        val stack = mutableListOf<NavKey>(BoardListKey, boardA)
+
+        assertTrue(stack.pushThread(boardThread))
+        assertEquals(listOf(BoardListKey, boardA, boardThread), stack)
+    }
+
+    @Test
+    fun `一番上が板のスレッドの画面のときはスレッドの画面を積まない`() {
+        val stack = mutableListOf<NavKey>(BoardListKey, boardA, boardThread)
+
+        assertFalse(stack.pushThread(BoardThreadKey("https://example.com/board/", "1700000002")))
+        assertEquals(listOf(BoardListKey, boardA, boardThread), stack)
+    }
+
+    @Test
+    fun `一番上が端末のdatのスレッドの画面のときもスレッドの画面を積まない`() {
+        val localDat = LocalDatKey("content://example/document/1")
+        val stack = mutableListOf<NavKey>(BoardListKey, localDat)
+
+        assertFalse(stack.pushThread(boardThread))
+        assertEquals(listOf(BoardListKey, localDat), stack)
     }
 }

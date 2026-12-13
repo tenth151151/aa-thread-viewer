@@ -1,5 +1,6 @@
 package io.github.tenth151151.aathreadviewer.threadlist
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -48,6 +49,7 @@ import io.github.tenth151151.aathreadviewer.ui.theme.AAThreadViewerTheme
 fun ThreadListScreen(
     viewModel: ThreadListViewModel,
     displayName: String,
+    onOpenThread: (threadKey: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -63,6 +65,7 @@ fun ThreadListScreen(
         displayName = displayName,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         onRefresh = viewModel::refresh,
+        onOpenThread = onOpenThread,
         modifier = modifier,
     )
 }
@@ -74,6 +77,7 @@ fun ThreadListContent(
     displayName: String,
     snackbarHost: @Composable () -> Unit,
     onRefresh: () -> Unit,
+    onOpenThread: (threadKey: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
@@ -94,7 +98,7 @@ fun ThreadListContent(
 
                 is ThreadListUiState.Loaded -> {
                     RefreshBox(isRefreshing = uiState.isRefreshing, onRefresh = onRefresh) {
-                        LoadedBodyView(uiState = uiState)
+                        LoadedBodyView(uiState = uiState, onOpenThread = onOpenThread)
                     }
                 }
 
@@ -204,10 +208,13 @@ private fun MessageList(
 }
 
 @Composable
-private fun LoadedBodyView(uiState: ThreadListUiState.Loaded) {
+private fun LoadedBodyView(
+    uiState: ThreadListUiState.Loaded,
+    onOpenThread: (threadKey: String) -> Unit,
+) {
     when (val body = uiState.body) {
         LoadedBody.Threads -> {
-            ThreadList(threads = uiState.threads)
+            ThreadList(threads = uiState.threads, onOpenThread = onOpenThread)
         }
 
         LoadedBody.Empty -> {
@@ -228,14 +235,17 @@ private fun LoadedBodyView(uiState: ThreadListUiState.Loaded) {
 }
 
 @Composable
-private fun ThreadList(threads: List<SubjectEntry>) {
+private fun ThreadList(
+    threads: List<SubjectEntry>,
+    onOpenThread: (threadKey: String) -> Unit,
+) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 16.dp),
     ) {
         val keys = threadItemKeys(threads)
         itemsIndexed(threads, key = { index, _ -> keys[index] }) { _, thread ->
-            ThreadRow(thread)
+            ThreadRow(thread = thread, onClick = { onOpenThread(thread.key) })
         }
     }
 }
@@ -243,10 +253,11 @@ private fun ThreadList(threads: List<SubjectEntry>) {
 @Composable
 private fun ThreadRow(
     thread: SubjectEntry,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier = modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -275,6 +286,7 @@ private fun PreviewContent(uiState: ThreadListUiState) {
             displayName = "Sample board",
             snackbarHost = { SnackbarHost(remember { SnackbarHostState() }) },
             onRefresh = {},
+            onOpenThread = {},
         )
     }
 }
