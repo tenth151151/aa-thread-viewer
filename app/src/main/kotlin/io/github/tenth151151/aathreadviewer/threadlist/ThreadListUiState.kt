@@ -11,6 +11,8 @@ sealed interface ThreadListUiState {
         val isRefreshing: Boolean = false,
         val refreshFailure: ThreadListFailure? = null,
         val saveFailed: Boolean = false,
+        /** dat を保存済みのスレッドのキー。 */
+        val savedThreadKeys: Set<String> = emptySet(),
     ) : ThreadListUiState {
         /**
          * 画面の中に出すもの。一覧が空で取り直しに失敗しているときは、空の文の代わりに、失敗の文を出す。

@@ -18,7 +18,7 @@ interface ThreadListRepository {
     suspend fun refresh(boardUrl: String): ThreadListResult
 
     /**
-     * 板 [boardUrl] の、保存済みの dat のスレッドのキーの集合を出す。集合が変わったときに、新しい集合を出す (同じキーを保存し直して集合が変わらないときは出さない)。
+     * 板 [boardUrl] の、保存済みの dat のスレッドのキーの集合を出す。集め始めたときに、今の集合を 1 回出す。そのあと、集合が変わったときに、新しい集合を出す (同じキーを保存し直して集合が変わらないときは出さない)。
      * [boardUrl] が板の URL として読めないときは、Flow を返す前に [IllegalArgumentException] を投げる。
      */
     fun savedThreadKeys(boardUrl: String): Flow<Set<String>>

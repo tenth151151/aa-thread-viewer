@@ -47,6 +47,8 @@
     <string name="thread_list_save_failed">一覧は取れましたが、保存できませんでした。</string>
     <string name="thread_list_menu">メニュー</string>
     <string name="thread_list_menu_icon">⋮</string>
+    <string name="thread_list_saved_mark">✓</string>
+    <string name="thread_list_saved">保存済み</string>
     <string name="thread_list_refresh">取り直す</string>
     <string name="thread_list_empty">スレッドがありません。</string>
     <string name="thread_list_response_count">%1$d レス</string>

@@ -32,9 +32,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -214,7 +218,7 @@ private fun LoadedBodyView(
 ) {
     when (val body = uiState.body) {
         LoadedBody.Threads -> {
-            ThreadList(threads = uiState.threads, onOpenThread = onOpenThread)
+            ThreadList(threads = uiState.threads, savedThreadKeys = uiState.savedThreadKeys, onOpenThread = onOpenThread)
         }
 
         LoadedBody.Empty -> {
@@ -237,6 +241,7 @@ private fun LoadedBodyView(
 @Composable
 private fun ThreadList(
     threads: List<SubjectEntry>,
+    savedThreadKeys: Set<String>,
     onOpenThread: (threadKey: String) -> Unit,
 ) {
     LazyColumn(
@@ -245,7 +250,7 @@ private fun ThreadList(
     ) {
         val keys = threadItemKeys(threads)
         itemsIndexed(threads, key = { index, _ -> keys[index] }) { _, thread ->
-            ThreadRow(thread = thread, onClick = { onOpenThread(thread.key) })
+            ThreadRow(thread = thread, isSaved = thread.key in savedThreadKeys, onClick = { onOpenThread(thread.key) })
         }
     }
 }
@@ -253,6 +258,7 @@ private fun ThreadList(
 @Composable
 private fun ThreadRow(
     thread: SubjectEntry,
+    isSaved: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -261,6 +267,19 @@ private fun ThreadRow(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // 保存していない行も記号を置いて見えなくし、題名の位置を行ごとにそろえる。
+        // 保存済みの行は、記号の意味を「保存済み」の文字に置き換える。保存していない行は、意味を空にする。
+        val savedDescription = stringResource(R.string.thread_list_saved)
+        Text(
+            text = stringResource(R.string.thread_list_saved_mark),
+            style = MaterialTheme.typography.bodyLarge,
+            modifier =
+                if (isSaved) {
+                    Modifier.clearAndSetSemantics { text = AnnotatedString(savedDescription) }
+                } else {
+                    Modifier.alpha(0f).clearAndSetSemantics {}
+                },
+        )
         Text(
             text = thread.title,
             style = MaterialTheme.typography.bodyLarge,
@@ -276,6 +295,7 @@ private val previewThreads =
     listOf(
         SubjectEntry("1700000001", "Sample thread 1", 120),
         SubjectEntry("1700000002", "Sample thread 2 with a very long title that does not fit in a single line of the screen", 3),
+        SubjectEntry("1700000003", "Sample thread 3", 45),
     )
 
 @Composable
@@ -294,7 +314,7 @@ private fun PreviewContent(uiState: ThreadListUiState) {
 @Preview(showBackground = true)
 @Composable
 private fun ThreadListContentPreview() {
-    PreviewContent(ThreadListUiState.Loaded(previewThreads))
+    PreviewContent(ThreadListUiState.Loaded(previewThreads, savedThreadKeys = setOf("1700000001", "1700000003")))
 }
 
 @Preview(showBackground = true)

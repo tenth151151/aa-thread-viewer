@@ -9,8 +9,10 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.tenth151151.aathreadviewer.data.ThreadListRepository
 import io.github.tenth151151.aathreadviewer.data.ThreadListResult
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 @HiltViewModel(assistedFactory = ThreadListViewModel.Factory::class)
@@ -20,8 +22,14 @@ class ThreadListViewModel
         @Assisted private val boardUrl: String,
         private val repository: ThreadListRepository,
     ) : ViewModel() {
+        // 読み込みと取り直しの結果を持つ、中の状態。保存済みのキーは入れない。
         private val _uiState = MutableStateFlow<ThreadListUiState>(ThreadListUiState.Loading)
-        val uiState: StateFlow<ThreadListUiState> = _uiState.asStateFlow()
+
+        /** 中の状態に、保存済みのスレッドのキーを足したもの。キーは [ThreadListUiState.Loaded] のときだけ入る。 */
+        val uiState: StateFlow<ThreadListUiState> =
+            combine(_uiState, repository.savedThreadKeys(boardUrl)) { state, savedThreadKeys ->
+                if (state is ThreadListUiState.Loaded) state.copy(savedThreadKeys = savedThreadKeys) else state
+            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ThreadListUiState.Loading)
 
         init {
             viewModelScope.launch {
@@ -36,7 +44,7 @@ class ThreadListViewModel
         /**
          * 取り直す。最初の読み込みの途中と、取り直しの途中は、何もしない。
          * 始めるときに、前の保存できなかった知らせと失敗の理由を消す。
-         * 取り直しの途中であることは、コルーチンを始める前に UI state へ反映する。続けて呼ばれたときに、2 回目を断るため。
+         * 取り直しの途中であることは、コルーチンを始める前に中の状態へ反映する。続けて呼ばれたときに、2 回目を断るため。
          */
         fun refresh() {
             val next =
