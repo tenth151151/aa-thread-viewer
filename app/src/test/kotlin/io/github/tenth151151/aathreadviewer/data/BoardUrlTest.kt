@@ -250,4 +250,10 @@ class BoardUrlTest {
             assertEquals(input, BoardUrlResult.Unreadable, BoardUrl.parse(input))
         }
     }
+
+    @Test
+    fun `スレッドのキーからdatのURLを作る`() {
+        assertEquals("https://example.com/board/dat/1700000001.dat", board("https://example.com/board").datUrl("1700000001"))
+        assertEquals("https://example.com:8443/a/b/dat/42.dat", board("https://example.com:8443/a/b/index.html").datUrl("42"))
+    }
 }

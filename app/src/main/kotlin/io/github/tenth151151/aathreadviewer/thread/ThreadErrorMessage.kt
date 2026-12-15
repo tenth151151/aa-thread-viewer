@@ -11,4 +11,5 @@ fun errorMessage(failure: ThreadLoadFailure): Int =
         ThreadLoadFailure.CannotOpen -> R.string.thread_error_cannot_open
         ThreadLoadFailure.NotDat -> R.string.thread_error_not_dat
         ThreadLoadFailure.TooLarge -> R.string.thread_error_too_large
+        ThreadLoadFailure.FetchFailed -> R.string.thread_error_fetch_failed
     }

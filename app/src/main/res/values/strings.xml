@@ -35,6 +35,7 @@
     <string name="thread_error_cannot_open">ファイルを開けませんでした。</string>
     <string name="thread_error_not_dat">dat として読めるレスがありませんでした。</string>
     <string name="thread_error_too_large">ファイルが大きすぎるため、読み込めませんでした。</string>
+    <string name="thread_error_fetch_failed">スレッドを取れませんでした。</string>
     <string name="thread_untitled">タイトルなし</string>
     <string name="thread_post_header">%1$d  %2$s  %3$s</string>
     <string name="thread_unreadable_post">%1$d  このレスは読めませんでした。</string>

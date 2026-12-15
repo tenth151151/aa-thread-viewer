@@ -19,6 +19,9 @@ class BoardUrl private constructor(
     /** `subject.txt` の URL。 */
     val subjectUrl: String get() = value + "subject.txt"
 
+    /** スレッドのキー [threadKey] の dat の URL (`<板の URL>dat/<キー>.dat`)。キーは検査しない。 */
+    fun datUrl(threadKey: String): String = value + "dat/$threadKey.dat"
+
     /** 表示名が取れないときに使う、URL の最後のディレクトリ名。 */
     val lastDirectoryName: String get() = directories.last()
 

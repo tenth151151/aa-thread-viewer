@@ -3,6 +3,7 @@ package io.github.tenth151151.aathreadviewer.data
 import io.github.tenth151151.aathreadviewer.dat.SubjectEntry
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -441,5 +442,27 @@ class DefaultThreadListRepositoryTest {
 
             assertEquals(ThreadListResult.Loaded(twoEntries), loading.await())
             assertEquals(ThreadListResult.Loaded(twoEntries), refreshing.await())
+        }
+
+    @Test
+    fun `保存済みのスレッドのキーは、板のディレクトリのdatのキーの集合をそのまま出す`() =
+        runTest {
+            val store = FakeBoardFileStore()
+            store.saveDat(directoryName, "1700000001", "x".toByteArray())
+            store.saveDat("example.com~other", "5", "x".toByteArray())
+
+            val keys = repository(store).savedThreadKeys(boardUrl).first()
+
+            assertEquals(setOf("1700000001"), keys)
+        }
+
+    @Test
+    fun `保存済みのスレッドのキーは、板のURLとして読めないとき、Flowを返す前にIllegalArgumentExceptionを投げる`() =
+        runTest {
+            val repository = repository(FakeBoardFileStore())
+
+            val thrown = runCatching { repository.savedThreadKeys("http://example.com/test/") }.exceptionOrNull()
+
+            assertTrue(thrown is IllegalArgumentException)
         }
 }

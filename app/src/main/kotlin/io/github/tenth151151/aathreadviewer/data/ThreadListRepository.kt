@@ -1,6 +1,7 @@
 package io.github.tenth151151.aathreadviewer.data
 
 import io.github.tenth151151.aathreadviewer.dat.SubjectEntry
+import kotlinx.coroutines.flow.Flow
 
 /**
  * スレッド一覧 (`subject.txt`) を、板ごとに読み込む Repository。板は、板一覧の板の URL (`Board.url`) で渡す。
@@ -15,6 +16,12 @@ interface ThreadListRepository {
 
     /** いつも取りに行く。取って解析できたときだけ、保存した `subject.txt` を置き換える。 */
     suspend fun refresh(boardUrl: String): ThreadListResult
+
+    /**
+     * 板 [boardUrl] の、保存済みの dat のスレッドのキーの集合を出す。集合が変わったときに、新しい集合を出す (同じキーを保存し直して集合が変わらないときは出さない)。
+     * [boardUrl] が板の URL として読めないときは、Flow を返す前に [IllegalArgumentException] を投げる。
+     */
+    fun savedThreadKeys(boardUrl: String): Flow<Set<String>>
 }
 
 sealed interface ThreadListResult {

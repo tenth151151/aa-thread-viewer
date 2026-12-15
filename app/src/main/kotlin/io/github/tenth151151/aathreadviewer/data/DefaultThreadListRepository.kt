@@ -5,6 +5,7 @@ import io.github.tenth151151.aathreadviewer.dat.SubjectParser
 import io.github.tenth151151.aathreadviewer.di.AatvDispatchers
 import io.github.tenth151151.aathreadviewer.di.Dispatcher
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
 import java.io.IOException
@@ -19,6 +20,7 @@ import javax.inject.Inject
  * 取るのは、保存した `subject.txt` を読めないか解析できないとき (空のファイルを含む) の [load] と、いつもの [refresh]。取って解析できたときだけ、保存したものを置き換える。
  * 文字コードは板の種類のもので、読めないバイトと写せない文字があれば、解析できなかったものとして扱う。
  * 取れた中身が空 (0 バイト) のときは、保存しない。保存した一覧がなければ空の一覧を返し、保存した一覧を解析できるときは、[ThreadListFailure.EmptyResponse] で返して前の一覧を残す。
+ * [savedThreadKeys] は、板のディレクトリの保存済みの dat のキーの集合を、`BoardFileStore.savedDatKeys` のまま返す。
  * [boardUrl] は板一覧の板の URL (`Board.url`) で、`BoardUrl` として読めなければ [IllegalArgumentException] を投げる。
  */
 class DefaultThreadListRepository
@@ -36,6 +38,8 @@ class DefaultThreadListRepository
             }
 
         override suspend fun refresh(boardUrl: String): ThreadListResult = withContext(dispatcher) { fetch(boardOf(boardUrl)) }
+
+        override fun savedThreadKeys(boardUrl: String): Flow<Set<String>> = boardFileStore.savedDatKeys(boardOf(boardUrl).directoryName)
 
         private fun boardOf(boardUrl: String): BoardUrl =
             (BoardUrl.parse(boardUrl) as? BoardUrlResult.Valid)?.board

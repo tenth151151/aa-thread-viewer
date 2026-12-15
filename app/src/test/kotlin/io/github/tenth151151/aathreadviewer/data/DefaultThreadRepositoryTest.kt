@@ -2,12 +2,14 @@ package io.github.tenth151151.aathreadviewer.data
 
 import io.github.tenth151151.aathreadviewer.dat.DatParser
 import io.github.tenth151151.aathreadviewer.dat.Post
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -17,6 +19,8 @@ import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.StringReader
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DefaultThreadRepositoryTest {
@@ -28,6 +32,8 @@ class DefaultThreadRepositoryTest {
     private fun TestScope.repository(datSource: DatSource) =
         DefaultThreadRepository(
             datSource = datSource,
+            httpSource = FakeHttpSource(),
+            boardFileStore = FakeBoardFileStore(),
             boardType = BoardType.ZeroChannelPlus,
             dispatcher = StandardTestDispatcher(testScheduler),
         )
@@ -143,6 +149,8 @@ class DefaultThreadRepositoryTest {
                                 }
                             },
                         ),
+                    httpSource = FakeHttpSource(),
+                    boardFileStore = FakeBoardFileStore(),
                     boardType = BoardType.ZeroChannelPlus,
                     dispatcher = workerDispatcher,
                 )
@@ -252,5 +260,309 @@ class DefaultThreadRepositoryTest {
 
             assertEquals(expected, actual)
             assertTrue((actual.posts[0] as Post.Readable).body.contains('�'))
+        }
+
+    // ---- 板のスレッド (保存した dat を読むか、取って保存する) ----
+
+    private val boardUrl = "https://example.com/board/"
+    private val directoryName = "example.com~board"
+    private val threadKey = "1700000001"
+    private val datUrl = "https://example.com/board/dat/1700000001.dat"
+    private val oneLine = ascii("a<>b<>c<>d<>t\n")
+
+    private fun TestScope.boardRepository(
+        httpSource: HttpSource = FakeHttpSource(),
+        boardFileStore: BoardFileStore = FakeBoardFileStore(),
+    ) = DefaultThreadRepository(
+        datSource = FakeDatSource(),
+        httpSource = httpSource,
+        boardFileStore = boardFileStore,
+        boardType = BoardType.ZeroChannelPlus,
+        dispatcher = StandardTestDispatcher(testScheduler),
+    )
+
+    private fun FakeBoardFileStore.saveBeforehand(bytes: ByteArray) {
+        savedDats.getOrPut(directoryName) { mutableMapOf() }[threadKey] = bytes
+    }
+
+    private suspend fun ThreadRepository.boardFailure(): ThreadLoadFailure =
+        (loadBoardThread(boardUrl, threadKey).exceptionOrNull() as ThreadLoadException).failure
+
+    @Test
+    fun `保存した解析できるdatがあれば、取りに行かずにそれを返す`() =
+        runTest {
+            val store = FakeBoardFileStore().apply { saveBeforehand(oneLine) }
+            val http = FakeHttpSource(ascii("x<>y<>z<>w<>other\n"))
+            val repository = boardRepository(http, store)
+
+            val loaded = repository.loadBoardThread(boardUrl, threadKey).getOrThrow()
+
+            assertEquals("t", loaded.thread.title)
+            assertEquals(listOf(Post.Readable(1, "a", "b", "c", "d")), loaded.thread.posts)
+            assertEquals("1700000001.dat", loaded.fileName)
+            assertFalse(loaded.saveFailed)
+            assertEquals(emptyList<String>(), http.requestedUrls)
+            assertEquals(listOf(directoryName to threadKey), store.datReads)
+        }
+
+    @Test
+    fun `保存した datを読む操作が取り消されたときは、失敗にせずそのまま投げる`() =
+        runTest {
+            val store = FakeBoardFileStore(datReadError = CancellationException("取り消し"))
+            val http = FakeHttpSource(oneLine)
+            val repository = boardRepository(http, store)
+
+            val thrown = runCatching { repository.loadBoardThread(boardUrl, threadKey) }.exceptionOrNull()
+
+            assertTrue(thrown is CancellationException)
+            assertEquals(emptyList<String>(), http.requestedUrls)
+        }
+
+    @Test
+    fun `取る操作が取り消されたときは、失敗にせずそのまま投げて、保存しない`() =
+        runTest {
+            val store = FakeBoardFileStore()
+            val repository = boardRepository(FakeHttpSource(error = CancellationException("取り消し")), store)
+
+            val thrown = runCatching { repository.loadBoardThread(boardUrl, threadKey) }.exceptionOrNull()
+
+            assertTrue(thrown is CancellationException)
+            assertTrue(store.savedDats.isEmpty())
+        }
+
+    @Test
+    fun `保存する操作が取り消されたときは、保存に失敗した印にせずそのまま投げる`() =
+        runTest {
+            val store = FakeBoardFileStore(datSaveError = CancellationException("取り消し"))
+            val repository = boardRepository(FakeHttpSource(oneLine), store)
+
+            val thrown = runCatching { repository.loadBoardThread(boardUrl, threadKey) }.exceptionOrNull()
+
+            assertTrue(thrown is CancellationException)
+        }
+
+    @Test
+    fun `保存した datは板の文字コードで、読めないバイトは置き換え文字にして読む`() =
+        runTest {
+            // ① は 0x87 0x40。最後の 0x81 は、先頭バイトだけで終わる。
+            val dat = bytes(0x87, 0x40) + ascii("<>m<>d<>b") + bytes(0x81) + ascii("<>t\n")
+            val repository = boardRepository(boardFileStore = FakeBoardFileStore().apply { saveBeforehand(dat) })
+
+            val posts =
+                repository
+                    .loadBoardThread(boardUrl, threadKey)
+                    .getOrThrow()
+                    .thread.posts
+
+            assertEquals("①", (posts[0] as Post.Readable).name)
+            assertTrue((posts[0] as Post.Readable).body.contains('�'))
+        }
+
+    @Test
+    fun `保存していないときは、datのURLを上限と呼び出しごとのタイムアウトつきで取り、返す`() =
+        runTest {
+            val http = FakeHttpSource(oneLine)
+            val repository = boardRepository(http)
+
+            val loaded = repository.loadBoardThread(boardUrl, threadKey).getOrThrow()
+
+            assertEquals("t", loaded.thread.title)
+            assertEquals("1700000001.dat", loaded.fileName)
+            assertFalse(loaded.saveFailed)
+            assertEquals(listOf(datUrl), http.requestedUrls)
+            // 端末の dat と同じ上限。定数を参照せず、値を直接書く。
+            assertEquals(listOf(32 * 1024 * 1024), http.requestedMaxBytes)
+            assertEquals(listOf<Duration?>(120.seconds), http.requestedTimeouts)
+        }
+
+    @Test
+    fun `取れて解析できたdatは、取ったバイトのまま板のディレクトリに保存する`() =
+        runTest {
+            // 文字コードを変換し直していないことを、windows-31j のバイト列で確かめる。
+            val dat = bytes(0x87, 0x40) + ascii("<>m<>d<>b<>t\n")
+            val store = FakeBoardFileStore()
+            val repository = boardRepository(FakeHttpSource(dat), store)
+
+            assertTrue(repository.loadBoardThread(boardUrl, threadKey).isSuccess)
+
+            assertEquals(setOf(directoryName), store.savedDats.keys)
+            assertEquals(setOf(threadKey), store.savedDats.getValue(directoryName).keys)
+            assertArrayEquals(dat, store.savedDats.getValue(directoryName).getValue(threadKey))
+        }
+
+    @Test
+    fun `保存したdatが読めないときは、取りに行って保存し直す`() =
+        runTest {
+            val store = FakeBoardFileStore(datReadError = IOException("読めません")).apply { saveBeforehand(ascii("old<>a<>b<>c<>t\n")) }
+            val http = FakeHttpSource(oneLine)
+            val repository = boardRepository(http, store)
+
+            val loaded = repository.loadBoardThread(boardUrl, threadKey).getOrThrow()
+
+            assertEquals(listOf(Post.Readable(1, "a", "b", "c", "d")), loaded.thread.posts)
+            assertEquals(listOf(datUrl), http.requestedUrls)
+            assertArrayEquals(oneLine, store.savedDats.getValue(directoryName).getValue(threadKey))
+        }
+
+    @Test
+    fun `保存したdatに読める行がないときは、取りに行って保存し直す`() =
+        runTest {
+            val store = FakeBoardFileStore().apply { saveBeforehand(ascii("not a dat\n")) }
+            val http = FakeHttpSource(oneLine)
+            val repository = boardRepository(http, store)
+
+            val loaded = repository.loadBoardThread(boardUrl, threadKey).getOrThrow()
+
+            assertEquals("t", loaded.thread.title)
+            assertEquals(listOf(datUrl), http.requestedUrls)
+            assertArrayEquals(oneLine, store.savedDats.getValue(directoryName).getValue(threadKey))
+        }
+
+    @Test
+    fun `保存したdatの1行が長すぎるときは、解析できないものとして取りに行く`() =
+        runTest {
+            val store = FakeBoardFileStore().apply { saveBeforehand(ascii("a".repeat(1024 * 1024 + 1))) }
+            val http = FakeHttpSource(oneLine)
+            val repository = boardRepository(http, store)
+
+            val loaded = repository.loadBoardThread(boardUrl, threadKey).getOrThrow()
+
+            assertEquals("t", loaded.thread.title)
+            assertEquals(listOf(datUrl), http.requestedUrls)
+            assertArrayEquals(oneLine, store.savedDats.getValue(directoryName).getValue(threadKey))
+        }
+
+    @Test
+    fun `取った大きさが上限を超えたときは大きすぎるエラーを返し、保存しない`() =
+        runTest {
+            val store = FakeBoardFileStore()
+            val repository = boardRepository(FakeHttpSource(error = FileTooLargeException("大きすぎます")), store)
+
+            assertEquals(ThreadLoadFailure.TooLarge, repository.boardFailure())
+            assertTrue(store.savedDats.isEmpty())
+        }
+
+    @Test
+    fun `2xx以外の応答のときは取れなかったエラーを返し、保存しない`() =
+        runTest {
+            val store = FakeBoardFileStore()
+            val repository = boardRepository(FakeHttpSource(error = HttpStatusException(404)), store)
+
+            assertEquals(ThreadLoadFailure.FetchFailed, repository.boardFailure())
+            assertTrue(store.savedDats.isEmpty())
+        }
+
+    @Test
+    fun `つながらないときは取れなかったエラーを返し、保存しない`() =
+        runTest {
+            val store = FakeBoardFileStore()
+            val repository = boardRepository(FakeHttpSource(error = IOException("つながりません")), store)
+
+            assertEquals(ThreadLoadFailure.FetchFailed, repository.boardFailure())
+            assertTrue(store.savedDats.isEmpty())
+        }
+
+    @Test
+    fun `取った中身が空のときはdatとして読めないエラーを返し、保存しない`() =
+        runTest {
+            val store = FakeBoardFileStore()
+            val repository = boardRepository(FakeHttpSource(ByteArray(0)), store)
+
+            assertEquals(ThreadLoadFailure.NotDat, repository.boardFailure())
+            assertTrue(store.savedDats.isEmpty())
+        }
+
+    @Test
+    fun `取った中身に読める行がないときはdatとして読めないエラーを返し、保存しない`() =
+        runTest {
+            val store = FakeBoardFileStore()
+            val repository = boardRepository(FakeHttpSource(ascii("<html>not found</html>\n")), store)
+
+            assertEquals(ThreadLoadFailure.NotDat, repository.boardFailure())
+            assertTrue(store.savedDats.isEmpty())
+        }
+
+    @Test
+    fun `取った中身の1行が長すぎるときはdatとして読めないエラーを返し、保存しない`() =
+        runTest {
+            val store = FakeBoardFileStore()
+            val repository = boardRepository(FakeHttpSource(ascii("a".repeat(1024 * 1024 + 1))), store)
+
+            assertEquals(ThreadLoadFailure.NotDat, repository.boardFailure())
+            assertTrue(store.savedDats.isEmpty())
+        }
+
+    @Test
+    fun `取れて解析できたのに保存できないときは、失敗にせず保存に失敗したと知らせてスレッドを返す`() =
+        runTest {
+            val store = FakeBoardFileStore(datSaveError = IOException("保存できません"))
+            val repository = boardRepository(FakeHttpSource(oneLine), store)
+
+            val loaded = repository.loadBoardThread(boardUrl, threadKey).getOrThrow()
+
+            assertEquals("t", loaded.thread.title)
+            assertEquals("1700000001.dat", loaded.fileName)
+            assertTrue(loaded.saveFailed)
+        }
+
+    @Test
+    fun `板のURLとして読めないときは、何もせずIllegalArgumentExceptionを投げる`() =
+        runTest {
+            val http = FakeHttpSource(oneLine)
+            val store = FakeBoardFileStore()
+            val repository = boardRepository(http, store)
+
+            val thrown = runCatching { repository.loadBoardThread("http://example.com/board/", threadKey) }.exceptionOrNull()
+
+            assertTrue(thrown is IllegalArgumentException)
+            assertEquals(emptyList<String>(), http.requestedUrls)
+            assertTrue(store.datReads.isEmpty())
+        }
+
+    @Test
+    fun `スレッドのキーが数字だけでないときは、取りに行かずIllegalArgumentExceptionを投げる`() =
+        runTest {
+            val http = FakeHttpSource(oneLine)
+            val repository = boardRepository(http)
+
+            val thrown = runCatching { repository.loadBoardThread(boardUrl, "../x") }.exceptionOrNull()
+
+            assertTrue(thrown is IllegalArgumentException)
+            assertEquals(emptyList<String>(), http.requestedUrls)
+        }
+
+    @Test
+    fun `板のスレッドを読む前に渡されたディスパッチャーへ切り替える`() =
+        runTest {
+            // 手順と理由は、データ源を読む前に切り替えるテストと同じ。
+            val workerDispatcher = ManualDispatcher()
+            val store = FakeBoardFileStore()
+            val repository =
+                DefaultThreadRepository(
+                    datSource = FakeDatSource(),
+                    httpSource = FakeHttpSource(oneLine),
+                    boardFileStore = store,
+                    boardType = BoardType.ZeroChannelPlus,
+                    dispatcher = workerDispatcher,
+                )
+
+            val result = async { repository.loadBoardThread(boardUrl, threadKey) }
+            advanceUntilIdle()
+            try {
+                assertFalse(result.isCompleted)
+                assertTrue(store.datReads.isEmpty())
+            } finally {
+                workerDispatcher.runAll()
+            }
+            advanceUntilIdle()
+
+            assertTrue(result.isCompleted)
+            assertEquals(
+                "t",
+                result
+                    .await()
+                    .getOrThrow()
+                    .thread.title,
+            )
         }
 }
