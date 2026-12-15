@@ -13,9 +13,14 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -34,18 +39,51 @@ fun ThreadScreen(
     modifier: Modifier = Modifier,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    ThreadContent(uiState = uiState, modifier = modifier)
+    val snackbarHostState = remember { SnackbarHostState() }
+    SaveFailedEffect(
+        saveFailed = (uiState as? ThreadUiState.Success)?.saveFailed == true,
+        snackbarHostState = snackbarHostState,
+        onSaveFailedShown = viewModel::saveFailedShown,
+    )
+    ThreadContent(
+        uiState = uiState,
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        modifier = modifier,
+    )
+}
+
+// 保存できなかったことを Snackbar で知らせ、出し終えたら ViewModel に伝える。
+@Composable
+private fun SaveFailedEffect(
+    saveFailed: Boolean,
+    snackbarHostState: SnackbarHostState,
+    onSaveFailedShown: () -> Unit,
+) {
+    val message = stringResource(R.string.thread_save_failed)
+    val currentOnSaveFailedShown by rememberUpdatedState(onSaveFailedShown)
+    LaunchedEffect(saveFailed) {
+        if (saveFailed) {
+            snackbarHostState.showSnackbar(message)
+            currentOnSaveFailedShown()
+        }
+    }
 }
 
 @Composable
 fun ThreadContent(
     uiState: ThreadUiState,
+    snackbarHost: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    when (uiState) {
-        ThreadUiState.Loading -> CenteredMessage(stringResource(R.string.thread_loading), modifier)
-        is ThreadUiState.Error -> CenteredMessage(stringResource(errorMessage(uiState.failure)), modifier)
-        is ThreadUiState.Success -> PostList(uiState, modifier)
+    Box(modifier = modifier.fillMaxSize()) {
+        when (uiState) {
+            ThreadUiState.Loading -> CenteredMessage(stringResource(R.string.thread_loading))
+            is ThreadUiState.Error -> CenteredMessage(stringResource(errorMessage(uiState.failure)))
+            is ThreadUiState.Success -> PostList(uiState)
+        }
+        Box(modifier = Modifier.align(Alignment.BottomCenter).safeDrawingPadding()) {
+            snackbarHost()
+        }
     }
 }
 
@@ -130,6 +168,7 @@ private fun ThreadContentPreview() {
                             Post.Unreadable(2),
                         ),
                 ),
+            snackbarHost = {},
         )
     }
 }
@@ -138,7 +177,7 @@ private fun ThreadContentPreview() {
 @Composable
 private fun ThreadContentLoadingPreview() {
     AAThreadViewerTheme {
-        ThreadContent(uiState = ThreadUiState.Loading)
+        ThreadContent(uiState = ThreadUiState.Loading, snackbarHost = {})
     }
 }
 
@@ -146,7 +185,7 @@ private fun ThreadContentLoadingPreview() {
 @Composable
 private fun ThreadContentErrorPreview() {
     AAThreadViewerTheme {
-        ThreadContent(uiState = ThreadUiState.Error(ThreadLoadFailure.CannotOpen))
+        ThreadContent(uiState = ThreadUiState.Error(ThreadLoadFailure.CannotOpen), snackbarHost = {})
     }
 }
 
@@ -154,7 +193,7 @@ private fun ThreadContentErrorPreview() {
 @Composable
 private fun ThreadContentNotDatPreview() {
     AAThreadViewerTheme {
-        ThreadContent(uiState = ThreadUiState.Error(ThreadLoadFailure.NotDat))
+        ThreadContent(uiState = ThreadUiState.Error(ThreadLoadFailure.NotDat), snackbarHost = {})
     }
 }
 
@@ -162,7 +201,15 @@ private fun ThreadContentNotDatPreview() {
 @Composable
 private fun ThreadContentTooLargePreview() {
     AAThreadViewerTheme {
-        ThreadContent(uiState = ThreadUiState.Error(ThreadLoadFailure.TooLarge))
+        ThreadContent(uiState = ThreadUiState.Error(ThreadLoadFailure.TooLarge), snackbarHost = {})
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun ThreadContentFetchFailedPreview() {
+    AAThreadViewerTheme {
+        ThreadContent(uiState = ThreadUiState.Error(ThreadLoadFailure.FetchFailed), snackbarHost = {})
     }
 }
 
@@ -176,6 +223,7 @@ private fun ThreadContentFileNamePreview() {
                     heading = ThreadHeading.FileName("1234567890.dat"),
                     posts = listOf(Post.Readable(1, "Name", "", "2026/11/08 12:00:00 ID:abcd1234", "Body")),
                 ),
+            snackbarHost = {},
         )
     }
 }
@@ -190,6 +238,7 @@ private fun ThreadContentUntitledPreview() {
                     heading = ThreadHeading.None,
                     posts = listOf(Post.Readable(1, "Name", "", "2026/11/08 12:00:00 ID:abcd1234", "Body")),
                 ),
+            snackbarHost = {},
         )
     }
 }

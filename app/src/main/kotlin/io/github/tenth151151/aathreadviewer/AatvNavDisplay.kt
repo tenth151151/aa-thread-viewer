@@ -13,8 +13,10 @@ import androidx.navigation3.ui.NavDisplay
 import io.github.tenth151151.aathreadviewer.boardlist.BoardListKey
 import io.github.tenth151151.aathreadviewer.boardlist.BoardListScreen
 import io.github.tenth151151.aathreadviewer.boardlist.BoardListViewModel
-import io.github.tenth151151.aathreadviewer.thread.ThreadKey
+import io.github.tenth151151.aathreadviewer.thread.BoardThreadKey
+import io.github.tenth151151.aathreadviewer.thread.LocalDatKey
 import io.github.tenth151151.aathreadviewer.thread.ThreadScreen
+import io.github.tenth151151.aathreadviewer.thread.ThreadSource
 import io.github.tenth151151.aathreadviewer.thread.ThreadViewModel
 import io.github.tenth151151.aathreadviewer.threadlist.ThreadListKey
 import io.github.tenth151151.aathreadviewer.threadlist.ThreadListScreen
@@ -27,7 +29,7 @@ fun AatvNavDisplay(modifier: Modifier = Modifier) {
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             // 選ぶのをやめたときは null で、板一覧のままにする。
             if (uri != null) {
-                backStack.add(ThreadKey(uri.toString()))
+                backStack.add(LocalDatKey(uri.toString()))
             }
         }
 
@@ -64,13 +66,25 @@ fun AatvNavDisplay(modifier: Modifier = Modifier) {
                                 creationCallback = { it.create(key.boardUrl) },
                             ),
                         displayName = key.displayName,
+                        onOpenThread = { threadKey ->
+                            // 画面の切り替えの途中も行を押せるので、続けて押されても、スレッドの画面を重ねて積まない。
+                            backStack.pushThread(BoardThreadKey(key.boardUrl, threadKey))
+                        },
                     )
                 }
-                entry<ThreadKey> { key ->
+                entry<LocalDatKey> { key ->
                     ThreadScreen(
                         viewModel =
                             hiltViewModel<ThreadViewModel, ThreadViewModel.Factory>(
-                                creationCallback = { it.create(key.uri) },
+                                creationCallback = { it.create(ThreadSource.LocalDat(key.uri)) },
+                            ),
+                    )
+                }
+                entry<BoardThreadKey> { key ->
+                    ThreadScreen(
+                        viewModel =
+                            hiltViewModel<ThreadViewModel, ThreadViewModel.Factory>(
+                                creationCallback = { it.create(ThreadSource.BoardThread(key.boardUrl, key.threadKey)) },
                             ),
                     )
                 }

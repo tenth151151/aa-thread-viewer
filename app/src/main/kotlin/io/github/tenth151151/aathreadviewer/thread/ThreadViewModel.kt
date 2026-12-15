@@ -19,7 +19,7 @@ import kotlinx.coroutines.launch
 class ThreadViewModel
     @AssistedInject
     constructor(
-        @Assisted uri: String,
+        @Assisted source: ThreadSource,
         private val repository: ThreadRepository,
     ) : ViewModel() {
         private val _uiState = MutableStateFlow<ThreadUiState>(ThreadUiState.Loading)
@@ -28,12 +28,30 @@ class ThreadViewModel
         init {
             viewModelScope.launch {
                 _uiState.value =
-                    repository.loadThread(uri).fold(
+                    loadSource(source).fold(
                         onSuccess = {
-                            ThreadUiState.Success(heading = headingOf(it), posts = it.thread.posts)
+                            ThreadUiState.Success(
+                                heading = headingOf(it),
+                                posts = it.thread.posts,
+                                saveFailed = it.saveFailed,
+                            )
                         },
                         onFailure = { ThreadUiState.Error((it as? ThreadLoadException)?.failure ?: ThreadLoadFailure.CannotOpen) },
                     )
+            }
+        }
+
+        private suspend fun loadSource(source: ThreadSource): Result<LoadedThread> =
+            when (source) {
+                is ThreadSource.LocalDat -> repository.loadThread(source.uri)
+                is ThreadSource.BoardThread -> repository.loadBoardThread(source.boardUrl, source.threadKey)
+            }
+
+        /** 保存できなかった知らせを出し終えたことを受け、保存できなかったことを消す。 */
+        fun saveFailedShown() {
+            val current = _uiState.value
+            if (current is ThreadUiState.Success) {
+                _uiState.value = current.copy(saveFailed = false)
             }
         }
 
@@ -48,9 +66,9 @@ class ThreadViewModel
             }
         }
 
-        /** 画面のキーの Uri の文字列 [uri] を渡して、ViewModel を作る。 */
+        /** 読む元 [source] を渡して、ViewModel を作る。 */
         @AssistedFactory
         interface Factory {
-            fun create(uri: String): ThreadViewModel
+            fun create(source: ThreadSource): ThreadViewModel
         }
     }

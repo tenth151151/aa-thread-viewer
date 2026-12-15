@@ -17,6 +17,9 @@ enum class ThreadLoadFailure {
 
     /** 大きすぎる。 */
     TooLarge,
+
+    /** 取れなかった。2xx 以外の応答と、つながらないときを含む。板のスレッドを取るときだけの理由。 */
+    FetchFailed,
 }
 
 /** [ThreadRepository] が、読めなかった原因を [failure] に持たせて、失敗の [Result] に入れる例外。 */

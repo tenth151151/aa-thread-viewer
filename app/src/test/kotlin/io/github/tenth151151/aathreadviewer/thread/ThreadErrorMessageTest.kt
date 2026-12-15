@@ -20,4 +20,9 @@ class ThreadErrorMessageTest {
     fun `大きすぎる原因には大きすぎるときの文言を返す`() {
         assertEquals(R.string.thread_error_too_large, errorMessage(ThreadLoadFailure.TooLarge))
     }
+
+    @Test
+    fun `取れなかった原因には取れなかったときの文言を返す`() {
+        assertEquals(R.string.thread_error_fetch_failed, errorMessage(ThreadLoadFailure.FetchFailed))
+    }
 }

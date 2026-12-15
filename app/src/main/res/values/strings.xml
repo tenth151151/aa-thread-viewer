@@ -35,7 +35,9 @@
     <string name="thread_error_cannot_open">ファイルを開けませんでした。</string>
     <string name="thread_error_not_dat">dat として読めるレスがありませんでした。</string>
     <string name="thread_error_too_large">ファイルが大きすぎるため、読み込めませんでした。</string>
+    <string name="thread_error_fetch_failed">スレッドを取れませんでした。</string>
     <string name="thread_untitled">タイトルなし</string>
+    <string name="thread_save_failed">スレッドは取れましたが、保存できませんでした。</string>
     <string name="thread_post_header">%1$d  %2$s  %3$s</string>
     <string name="thread_unreadable_post">%1$d  このレスは読めませんでした。</string>
     <string name="thread_list_error_fetch_failed">スレッド一覧を取れませんでした。</string>
@@ -45,6 +47,8 @@
     <string name="thread_list_save_failed">一覧は取れましたが、保存できませんでした。</string>
     <string name="thread_list_menu">メニュー</string>
     <string name="thread_list_menu_icon">⋮</string>
+    <string name="thread_list_saved_mark">✓</string>
+    <string name="thread_list_saved">保存済み</string>
     <string name="thread_list_refresh">取り直す</string>
     <string name="thread_list_empty">スレッドがありません。</string>
     <string name="thread_list_response_count">%1$d レス</string>

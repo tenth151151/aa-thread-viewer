@@ -49,7 +49,7 @@ class DefaultBoardRepository
             // 取得の失敗 (上限超えと 2xx 以外を含む) は、板を足さない理由にしない。runCatching は CancellationException も捕まえるので、IOException だけを捕まえる。
             val bytes =
                 try {
-                    httpSource.read(board.settingUrl, MAX_SETTING_BYTES) { it.readBytes() }
+                    httpSource.read(board.settingUrl, MAX_SETTING_BYTES, null) { it.readBytes() }
                 } catch (_: IOException) {
                     null
                 }

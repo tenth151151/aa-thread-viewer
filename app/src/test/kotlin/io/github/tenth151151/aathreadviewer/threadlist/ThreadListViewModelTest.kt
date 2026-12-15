@@ -6,10 +6,13 @@ import io.github.tenth151151.aathreadviewer.data.ThreadListFailure
 import io.github.tenth151151.aathreadviewer.data.ThreadListResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -36,9 +39,16 @@ class ThreadListViewModelTest {
 
     private fun runViewModelTest(block: suspend TestScope.() -> Unit) = runTest(testDispatcher, testBody = block)
 
+    // ViewModel を作り、uiState を集め続ける。`stateIn` の StateFlow は、集める側がいないと value が変わらないため。
+    private fun TestScope.newViewModel(repository: FakeThreadListRepository): ThreadListViewModel {
+        val viewModel = ThreadListViewModel(boardUrl, repository)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        return viewModel
+    }
+
     // 最初の読み込みを一覧つきで終えた状態の ViewModel を返す。
     private fun TestScope.loadedViewModel(repository: FakeThreadListRepository): ThreadListViewModel {
-        val viewModel = ThreadListViewModel(boardUrl, repository)
+        val viewModel = newViewModel(repository)
         advanceUntilIdle()
         repository.loads
             .single()
@@ -52,7 +62,7 @@ class ThreadListViewModelTest {
     fun `作られたときに1回だけ、開いたときの読み込みを始め、終わるまでは読み込み中になる`() =
         runViewModelTest {
             val repository = FakeThreadListRepository()
-            val viewModel = ThreadListViewModel(boardUrl, repository)
+            val viewModel = newViewModel(repository)
 
             advanceUntilIdle()
 
@@ -73,7 +83,7 @@ class ThreadListViewModelTest {
     fun `空の一覧が読めたら、空の一覧を出す`() =
         runViewModelTest {
             val repository = FakeThreadListRepository()
-            val viewModel = ThreadListViewModel(boardUrl, repository)
+            val viewModel = newViewModel(repository)
             advanceUntilIdle()
 
             repository.loads
@@ -89,7 +99,24 @@ class ThreadListViewModelTest {
     fun `最初の読み込みに失敗したら、出すものがなく、理由を出す`() =
         runViewModelTest {
             val repository = FakeThreadListRepository()
-            val viewModel = ThreadListViewModel(boardUrl, repository)
+            val viewModel = newViewModel(repository)
+            advanceUntilIdle()
+
+            repository.loads
+                .single()
+                .result
+                .complete(ThreadListResult.Failed(ThreadListFailure.FetchFailed))
+            advanceUntilIdle()
+
+            assertEquals(ThreadListUiState.LoadFailed(ThreadListFailure.FetchFailed), viewModel.uiState.value)
+        }
+
+    @Test
+    fun `保存済みのスレッドのキーがあっても、最初の読み込みに失敗したら、読み込みに失敗した状態のままになる`() =
+        runViewModelTest {
+            val repository = FakeThreadListRepository()
+            repository.setSavedThreadKeys(boardUrl, setOf("1700000001"))
+            val viewModel = newViewModel(repository)
             advanceUntilIdle()
 
             repository.loads
@@ -105,7 +132,7 @@ class ThreadListViewModelTest {
     fun `最初の読み込みで取れたが保存できなかったときは、一覧と、保存できなかったことを出す`() =
         runViewModelTest {
             val repository = FakeThreadListRepository()
-            val viewModel = ThreadListViewModel(boardUrl, repository)
+            val viewModel = newViewModel(repository)
             advanceUntilIdle()
 
             repository.loads
@@ -138,7 +165,7 @@ class ThreadListViewModelTest {
     fun `次の取り直しを始めたら、保存できなかったことを消し、そのあと保存できれば出さない`() =
         runViewModelTest {
             val repository = FakeThreadListRepository()
-            val viewModel = ThreadListViewModel(boardUrl, repository)
+            val viewModel = newViewModel(repository)
             advanceUntilIdle()
             repository.loads
                 .single()
@@ -147,6 +174,7 @@ class ThreadListViewModelTest {
             advanceUntilIdle()
 
             viewModel.refresh()
+            runCurrent()
 
             assertEquals(ThreadListUiState.Loaded(first, isRefreshing = true), viewModel.uiState.value)
             advanceUntilIdle()
@@ -162,7 +190,7 @@ class ThreadListViewModelTest {
     fun `保存できなかったことを出していて取り直しに失敗したときは、保存できなかったことを出さず、失敗の理由を出す`() =
         runViewModelTest {
             val repository = FakeThreadListRepository()
-            val viewModel = ThreadListViewModel(boardUrl, repository)
+            val viewModel = newViewModel(repository)
             advanceUntilIdle()
             repository.loads
                 .single()
@@ -182,14 +210,72 @@ class ThreadListViewModelTest {
         }
 
     @Test
+    fun `読み込めたとき、保存済みのスレッドのキーを一覧と一緒に出す`() =
+        runViewModelTest {
+            val repository = FakeThreadListRepository()
+            repository.setSavedThreadKeys(boardUrl, setOf("1700000001"))
+            val viewModel = loadedViewModel(repository)
+
+            assertEquals(ThreadListUiState.Loaded(first, savedThreadKeys = setOf("1700000001")), viewModel.uiState.value)
+        }
+
+    @Test
+    fun `渡された板の URL で、保存済みのスレッドのキーを求める`() =
+        runViewModelTest {
+            val repository = FakeThreadListRepository()
+            loadedViewModel(repository)
+
+            assertEquals(listOf(boardUrl), repository.requestedSavedKeys)
+        }
+
+    @Test
+    fun `保存済みのスレッドのキーが変わると、出す集合も変わる`() =
+        runViewModelTest {
+            val repository = FakeThreadListRepository()
+            repository.setSavedThreadKeys(boardUrl, setOf("1700000001"))
+            val viewModel = loadedViewModel(repository)
+
+            repository.setSavedThreadKeys(boardUrl, setOf("1700000001", "1700000002"))
+            runCurrent()
+
+            assertEquals(
+                ThreadListUiState.Loaded(first, savedThreadKeys = setOf("1700000001", "1700000002")),
+                viewModel.uiState.value,
+            )
+        }
+
+    @Test
+    fun `取り直しの途中も、そのあとも、保存済みのスレッドのキーを保つ`() =
+        runViewModelTest {
+            val repository = FakeThreadListRepository()
+            repository.setSavedThreadKeys(boardUrl, setOf("1700000001"))
+            val viewModel = loadedViewModel(repository)
+
+            viewModel.refresh()
+            runCurrent()
+            assertEquals(
+                ThreadListUiState.Loaded(first, isRefreshing = true, savedThreadKeys = setOf("1700000001")),
+                viewModel.uiState.value,
+            )
+
+            repository.refreshes
+                .single()
+                .result
+                .complete(ThreadListResult.Loaded(second))
+            advanceUntilIdle()
+            assertEquals(ThreadListUiState.Loaded(second, savedThreadKeys = setOf("1700000001")), viewModel.uiState.value)
+        }
+
+    @Test
     fun `取り直しを始めると、一覧を出したまま取り直しの途中になり、終わると新しい一覧になる`() =
         runViewModelTest {
             val repository = FakeThreadListRepository()
             val viewModel = loadedViewModel(repository)
 
             viewModel.refresh()
+            runCurrent()
 
-            // 取り直しの途中は、呼び出しの直後に (コルーチンが進む前に) 反映される。
+            // 取り直しの結果が出る前から、取り直しの途中が出る。
             assertEquals(ThreadListUiState.Loaded(first, isRefreshing = true), viewModel.uiState.value)
             advanceUntilIdle()
             assertEquals(listOf(boardUrl), repository.refreshes.map { it.boardUrl })
@@ -231,6 +317,7 @@ class ThreadListViewModelTest {
             advanceUntilIdle()
 
             viewModel.refresh()
+            runCurrent()
 
             assertEquals(ThreadListUiState.Loaded(first, isRefreshing = true), viewModel.uiState.value)
             advanceUntilIdle()
@@ -243,7 +330,7 @@ class ThreadListViewModelTest {
     fun `最初の読み込みに失敗したあとの取り直しで、読めたら一覧を出す`() =
         runViewModelTest {
             val repository = FakeThreadListRepository()
-            val viewModel = ThreadListViewModel(boardUrl, repository)
+            val viewModel = newViewModel(repository)
             advanceUntilIdle()
             repository.loads
                 .single()
@@ -252,6 +339,7 @@ class ThreadListViewModelTest {
             advanceUntilIdle()
 
             viewModel.refresh()
+            runCurrent()
 
             assertEquals(ThreadListUiState.LoadFailed(ThreadListFailure.FetchFailed, isRefreshing = true), viewModel.uiState.value)
             advanceUntilIdle()
@@ -268,7 +356,7 @@ class ThreadListViewModelTest {
     fun `最初の読み込みに失敗したあとの取り直しも失敗したら、新しい理由で出すものがないままになる`() =
         runViewModelTest {
             val repository = FakeThreadListRepository()
-            val viewModel = ThreadListViewModel(boardUrl, repository)
+            val viewModel = newViewModel(repository)
             advanceUntilIdle()
             repository.loads
                 .single()
@@ -291,7 +379,7 @@ class ThreadListViewModelTest {
     fun `最初の読み込みの途中は、取り直しを受けない`() =
         runViewModelTest {
             val repository = FakeThreadListRepository()
-            val viewModel = ThreadListViewModel(boardUrl, repository)
+            val viewModel = newViewModel(repository)
             advanceUntilIdle()
 
             viewModel.refresh()
@@ -321,7 +409,7 @@ class ThreadListViewModelTest {
     fun `最初の読み込みに失敗したあとの取り直しの途中も、取り直しを受けない`() =
         runViewModelTest {
             val repository = FakeThreadListRepository()
-            val viewModel = ThreadListViewModel(boardUrl, repository)
+            val viewModel = newViewModel(repository)
             advanceUntilIdle()
             repository.loads
                 .single()
@@ -355,6 +443,7 @@ class ThreadListViewModelTest {
             val viewModel = refreshFailedViewModel(FakeThreadListRepository())
 
             viewModel.refreshFailureShown()
+            runCurrent()
 
             assertEquals(ThreadListUiState.Loaded(first), viewModel.uiState.value)
         }
@@ -363,7 +452,7 @@ class ThreadListViewModelTest {
     fun `保存できなかったことを出し終えたら、保存できなかったことを消す`() =
         runViewModelTest {
             val repository = FakeThreadListRepository()
-            val viewModel = ThreadListViewModel(boardUrl, repository)
+            val viewModel = newViewModel(repository)
             advanceUntilIdle()
             repository.loads
                 .single()
@@ -372,6 +461,7 @@ class ThreadListViewModelTest {
             advanceUntilIdle()
 
             viewModel.saveFailedShown()
+            runCurrent()
 
             assertEquals(ThreadListUiState.Loaded(first), viewModel.uiState.value)
         }
@@ -380,7 +470,7 @@ class ThreadListViewModelTest {
     fun `失敗の理由を出し終えても、保存できなかったことは消さない`() =
         runViewModelTest {
             val repository = FakeThreadListRepository()
-            val viewModel = ThreadListViewModel(boardUrl, repository)
+            val viewModel = newViewModel(repository)
             advanceUntilIdle()
             repository.loads
                 .single()
@@ -389,6 +479,7 @@ class ThreadListViewModelTest {
             advanceUntilIdle()
 
             viewModel.refreshFailureShown()
+            runCurrent()
 
             assertEquals(ThreadListUiState.Loaded(first, saveFailed = true), viewModel.uiState.value)
         }
@@ -399,6 +490,7 @@ class ThreadListViewModelTest {
             val viewModel = refreshFailedViewModel(FakeThreadListRepository())
 
             viewModel.saveFailedShown()
+            runCurrent()
 
             assertEquals(ThreadListUiState.Loaded(first, refreshFailure = ThreadListFailure.FetchFailed), viewModel.uiState.value)
         }
@@ -407,11 +499,12 @@ class ThreadListViewModelTest {
     fun `読み込み中の状態では、出し終えたことを受けない`() =
         runViewModelTest {
             val repository = FakeThreadListRepository()
-            val viewModel = ThreadListViewModel(boardUrl, repository)
+            val viewModel = newViewModel(repository)
             advanceUntilIdle()
 
             viewModel.refreshFailureShown()
             viewModel.saveFailedShown()
+            runCurrent()
 
             assertEquals(ThreadListUiState.Loading, viewModel.uiState.value)
         }
@@ -420,7 +513,7 @@ class ThreadListViewModelTest {
     fun `読み込みに失敗した状態では、出し終えたことを受けない`() =
         runViewModelTest {
             val repository = FakeThreadListRepository()
-            val viewModel = ThreadListViewModel(boardUrl, repository)
+            val viewModel = newViewModel(repository)
             advanceUntilIdle()
             repository.loads
                 .single()
@@ -430,6 +523,7 @@ class ThreadListViewModelTest {
 
             viewModel.refreshFailureShown()
             viewModel.saveFailedShown()
+            runCurrent()
 
             assertEquals(ThreadListUiState.LoadFailed(ThreadListFailure.FetchFailed), viewModel.uiState.value)
         }
