@@ -25,4 +25,18 @@ class ThreadErrorMessageTest {
     fun `取れなかった原因には取れなかったときの文言を返す`() {
         assertEquals(R.string.thread_error_fetch_failed, errorMessage(ThreadLoadFailure.FetchFailed))
     }
+
+    @Test
+    fun `レスが減っていた原因にはレスが減っていたときの文言を返す`() {
+        assertEquals(R.string.thread_error_posts_decreased, errorMessage(ThreadLoadFailure.PostsDecreased))
+    }
+
+    @Test
+    fun `更新できなかった原因ごとに更新用の文言を返す`() {
+        assertEquals(R.string.thread_error_cannot_open, updateFailureMessage(ThreadLoadFailure.CannotOpen))
+        assertEquals(R.string.thread_update_error_not_dat, updateFailureMessage(ThreadLoadFailure.NotDat))
+        assertEquals(R.string.thread_update_error_too_large, updateFailureMessage(ThreadLoadFailure.TooLarge))
+        assertEquals(R.string.thread_error_fetch_failed, updateFailureMessage(ThreadLoadFailure.FetchFailed))
+        assertEquals(R.string.thread_error_posts_decreased, updateFailureMessage(ThreadLoadFailure.PostsDecreased))
+    }
 }
