@@ -19,6 +19,22 @@ sealed interface ThreadHeading {
     data object None : ThreadHeading
 }
 
+/** 更新が終わったときの知らせ。 */
+sealed interface UpdateNotice {
+    /** 画面に出ていたレスより [count] 件増えた。 */
+    data class NewPosts(
+        val count: Int,
+    ) : UpdateNotice
+
+    /** 画面に出ていたレスより増えていない。 */
+    data object NoNewPosts : UpdateNotice
+
+    /** 更新できなかった。[failure] は、その原因。 */
+    data class Failed(
+        val failure: ThreadLoadFailure,
+    ) : UpdateNotice
+}
+
 sealed interface ThreadUiState {
     data object Loading : ThreadUiState
 
@@ -27,10 +43,19 @@ sealed interface ThreadUiState {
         val posts: List<Post>,
         /** 板のスレッドを取れて解析できたのに保存できなかったとき true。 */
         val saveFailed: Boolean = false,
+        /** 更新の途中のとき true。 */
+        val isUpdating: Boolean = false,
+        /** 更新が終わったときの知らせ。出し終えるまで残る。 */
+        val updateNotice: UpdateNotice? = null,
     ) : ThreadUiState
 
     /** [failure] は、読めなかった原因。 */
     data class Error(
         val failure: ThreadLoadFailure,
+        /** 更新の途中のとき true。 */
+        val isUpdating: Boolean = false,
     ) : ThreadUiState
 }
+
+/** 上のバーに出す題名。一覧を出しているとき以外は、バーの題名を空にするので null。 */
+fun barHeading(uiState: ThreadUiState): ThreadHeading? = (uiState as? ThreadUiState.Success)?.heading
