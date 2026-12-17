@@ -12,4 +12,16 @@ fun errorMessage(failure: ThreadLoadFailure): Int =
         ThreadLoadFailure.NotDat -> R.string.thread_error_not_dat
         ThreadLoadFailure.TooLarge -> R.string.thread_error_too_large
         ThreadLoadFailure.FetchFailed -> R.string.thread_error_fetch_failed
+        ThreadLoadFailure.PostsDecreased -> R.string.thread_error_posts_decreased
+    }
+
+/** 更新できなかった原因 [failure] に対応する、画面に出す文字列のリソースの ID。 */
+@StringRes
+fun updateFailureMessage(failure: ThreadLoadFailure): Int =
+    when (failure) {
+        ThreadLoadFailure.CannotOpen -> R.string.thread_error_cannot_open
+        ThreadLoadFailure.NotDat -> R.string.thread_update_error_not_dat
+        ThreadLoadFailure.TooLarge -> R.string.thread_update_error_too_large
+        ThreadLoadFailure.FetchFailed -> R.string.thread_error_fetch_failed
+        ThreadLoadFailure.PostsDecreased -> R.string.thread_error_posts_decreased
     }

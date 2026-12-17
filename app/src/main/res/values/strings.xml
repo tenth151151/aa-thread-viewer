@@ -36,6 +36,15 @@
     <string name="thread_error_not_dat">dat として読めるレスがありませんでした。</string>
     <string name="thread_error_too_large">ファイルが大きすぎるため、読み込めませんでした。</string>
     <string name="thread_error_fetch_failed">スレッドを取れませんでした。</string>
+    <string name="thread_error_posts_decreased">取り直したスレッドのレスが減っていたため、保存したものを残しました。</string>
+    <string name="thread_update_error_too_large">スレッドが大きすぎます。</string>
+    <string name="thread_update_error_not_dat">dat として読めませんでした。</string>
+    <string name="thread_update_failed">更新できませんでした。%1$s</string>
+    <string name="thread_update_added">新しいレスが %1$d 件あります。</string>
+    <string name="thread_update_not_added">新しいレスはありません。</string>
+    <string name="thread_menu">メニュー</string>
+    <string name="thread_menu_icon">⋮</string>
+    <string name="thread_update">更新する</string>
     <string name="thread_untitled">タイトルなし</string>
     <string name="thread_save_failed">スレッドは取れましたが、保存できませんでした。</string>
     <string name="thread_post_header">%1$d  %2$s  %3$s</string>

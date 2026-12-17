@@ -565,4 +565,222 @@ class DefaultThreadRepositoryTest {
                     .thread.title,
             )
         }
+
+    // ---- 板のスレッドの更新 (データ源は Fake) ----
+
+    @Test
+    fun `更新で、保存したdatを読む操作が取り消されたときは、失敗にせずそのまま投げる`() =
+        runTest {
+            val store = FakeBoardFileStore(datReadError = CancellationException("取り消し"))
+            val http = FakeHttpSource(oneLine)
+            val repository = boardRepository(http, store)
+
+            val thrown = runCatching { repository.updateBoardThread(boardUrl, threadKey) }.exceptionOrNull()
+
+            assertTrue(thrown is CancellationException)
+            assertEquals(emptyList<String>(), http.requestedUrls)
+        }
+
+    @Test
+    fun `更新で、取った大きさが上限を超えたときは大きすぎるエラーを返し、取り直さず、保存しない`() =
+        runTest {
+            val store = FakeBoardFileStore().apply { saveBeforehand(oneLine) }
+            val http = FakeHttpSource(oneLine, error = FileTooLargeException("大きすぎます"), ranged = FakeRangedResponse(ByteArray(0)))
+            val repository = boardRepository(http, store)
+
+            val failure = (repository.updateBoardThread(boardUrl, threadKey).exceptionOrNull() as ThreadLoadException).failure
+
+            assertEquals(ThreadLoadFailure.TooLarge, failure)
+            assertEquals(emptyList<String>(), http.requestedUrls)
+            assertArrayEquals(oneLine, store.savedDats.getValue(directoryName).getValue(threadKey))
+        }
+
+    // 重ねる大きさ (1024 バイト) の前後の大きさの dat を作る。oneLine と、長い 1 行でできている。
+    private fun datOfSize(size: Int): ByteArray =
+        oneLine + ascii("e<>b<>c<>") + ByteArray(size - oneLine.size - 12) { 'x'.code.toByte() } + ascii("<>\n")
+
+    private val newLine = ascii("f<>b<>c<>d<>\n")
+
+    @Test
+    fun `更新では、上限と呼び出しごとのタイムアウトつきで取る`() =
+        runTest {
+            val store = FakeBoardFileStore().apply { saveBeforehand(oneLine) }
+            val http = FakeHttpSource(ranged = FakeRangedResponse(oneLine, contentRangeStart = 0))
+            val repository = boardRepository(http, store)
+
+            val loaded = repository.updateBoardThread(boardUrl, threadKey).getOrThrow()
+
+            // 端末の dat と同じ上限。定数を参照せず、値を直接書く。
+            assertEquals(listOf(32 * 1024 * 1024), http.requestedMaxBytes)
+            assertEquals(listOf<Duration?>(120.seconds), http.requestedTimeouts)
+            assertEquals("t", loaded.thread.title)
+            assertFalse(loaded.saveFailed)
+            assertEquals(listOf(directoryName to threadKey), store.datReads)
+        }
+
+    @Test
+    fun `更新では、保存したdatの大きさから1024を引いた位置から取る`() =
+        runTest {
+            val saved = datOfSize(5000)
+            val store = FakeBoardFileStore().apply { saveBeforehand(saved) }
+            val http = FakeHttpSource(ranged = FakeRangedResponse(saved.copyOfRange(5000 - 1024, 5000), contentRangeStart = 5000 - 1024L))
+
+            assertTrue(boardRepository(http, store).updateBoardThread(boardUrl, threadKey).isSuccess)
+
+            assertEquals(listOf(datUrl to 5000 - 1024L), http.requestedFroms)
+        }
+
+    @Test
+    fun `更新では、保存したdatが1025バイトなら位置は1、1024バイトなら0、それより小さければ0である`() =
+        runTest {
+            val starts =
+                listOf(1025, 1024, 1023, 100).map { size ->
+                    val saved = datOfSize(size)
+                    val start = maxOf(0, size - 1024)
+                    val store = FakeBoardFileStore().apply { saveBeforehand(saved) }
+                    val http =
+                        FakeHttpSource(ranged = FakeRangedResponse(saved.copyOfRange(start, size), contentRangeStart = start.toLong()))
+                    assertTrue(boardRepository(http, store).updateBoardThread(boardUrl, threadKey).isSuccess)
+                    http.requestedFroms.single().second
+                }
+
+            assertEquals(listOf(1L, 0L, 0L, 0L), starts)
+        }
+
+    @Test
+    fun `更新で、重ねた部分が同じなら、残りを足して保存し、増えたレスを返す`() =
+        runTest {
+            val store = FakeBoardFileStore().apply { saveBeforehand(oneLine) }
+            val http = FakeHttpSource(ranged = FakeRangedResponse(oneLine + newLine, contentRangeStart = 0))
+
+            val loaded = boardRepository(http, store).updateBoardThread(boardUrl, threadKey).getOrThrow()
+
+            assertEquals(2, loaded.thread.posts.size)
+            assertEquals(emptyList<String>(), http.requestedUrls)
+            assertArrayEquals(oneLine + newLine, store.savedDats.getValue(directoryName).getValue(threadKey))
+        }
+
+    @Test
+    fun `更新で、重ねた分が少しずつ分かれて届いても、全部そろえて比べる`() =
+        runTest {
+            val store = FakeBoardFileStore().apply { saveBeforehand(oneLine) }
+            val http = FakeHttpSource(ranged = FakeRangedResponse(oneLine + newLine, contentRangeStart = 0, readSize = 1))
+
+            val loaded = boardRepository(http, store).updateBoardThread(boardUrl, threadKey).getOrThrow()
+
+            assertEquals(2, loaded.thread.posts.size)
+            assertEquals(emptyList<String>(), http.requestedUrls)
+            assertArrayEquals(oneLine + newLine, store.savedDats.getValue(directoryName).getValue(threadKey))
+        }
+
+    @Test
+    fun `更新で、重ねた部分が違うときは、続きとみなさず、全部取り直して置き換える`() =
+        runTest {
+            val store = FakeBoardFileStore().apply { saveBeforehand(oneLine) }
+            val refetched = ascii("a<>b<>c<>d<>t\nz<>b<>c<>d<>\n")
+            // 重ねた部分と同じ長さで、頼んだ位置が改行から始まる別の中身。
+            val shifted = ascii("\n<>b<>c<>d<>t\n").copyOf(oneLine.size)
+            val http = FakeHttpSource(refetched, ranged = FakeRangedResponse(shifted + newLine, contentRangeStart = 0))
+
+            val loaded = boardRepository(http, store).updateBoardThread(boardUrl, threadKey).getOrThrow()
+
+            assertEquals(2, loaded.thread.posts.size)
+            assertEquals(listOf(datUrl), http.requestedUrls)
+            assertArrayEquals(refetched, store.savedDats.getValue(directoryName).getValue(threadKey))
+        }
+
+    @Test
+    fun `更新で、重ねた分より短い本文が返ったときは、全部取り直す`() =
+        runTest {
+            val store = FakeBoardFileStore().apply { saveBeforehand(oneLine) }
+            val refetched = oneLine + newLine
+            val http = FakeHttpSource(refetched, ranged = FakeRangedResponse(oneLine.copyOf(oneLine.size - 1), contentRangeStart = 0))
+
+            val loaded = boardRepository(http, store).updateBoardThread(boardUrl, threadKey).getOrThrow()
+
+            assertEquals(2, loaded.thread.posts.size)
+            assertEquals(listOf(datUrl), http.requestedUrls)
+            assertArrayEquals(refetched, store.savedDats.getValue(directoryName).getValue(threadKey))
+        }
+
+    @Test
+    fun `更新で、保存したdatが改行で終わらないときは、Rangeなしの1回だけで全部取る`() =
+        runTest {
+            val saved = ascii("a<>b<>c<>d<>t\nz<>b<>c<>d<>")
+            val store = FakeBoardFileStore().apply { saveBeforehand(saved) }
+            val http = FakeHttpSource(oneLine + newLine, ranged = FakeRangedResponse(ByteArray(0)))
+
+            val loaded = boardRepository(http, store).updateBoardThread(boardUrl, threadKey).getOrThrow()
+
+            assertEquals(2, loaded.thread.posts.size)
+            assertEquals(emptyList<Pair<String, Long>>(), http.requestedFroms)
+            assertEquals(listOf(datUrl), http.requestedUrls)
+            assertArrayEquals(oneLine + newLine, store.savedDats.getValue(directoryName).getValue(threadKey))
+        }
+
+    @Test
+    fun `更新で、保存したdatが改行で終わらず、取り直してレスが減っていたときは、置き換えない`() =
+        runTest {
+            val saved = ascii("a<>b<>c<>d<>t\nz<>b<>c<>d<>")
+            val store = FakeBoardFileStore().apply { saveBeforehand(saved) }
+            val http = FakeHttpSource(oneLine, ranged = FakeRangedResponse(ByteArray(0)))
+
+            val failure =
+                (
+                    boardRepository(
+                        http,
+                        store,
+                    ).updateBoardThread(boardUrl, threadKey).exceptionOrNull() as ThreadLoadException
+                ).failure
+
+            assertEquals(ThreadLoadFailure.PostsDecreased, failure)
+            assertEquals(emptyList<Pair<String, Long>>(), http.requestedFroms)
+            assertArrayEquals(saved, store.savedDats.getValue(directoryName).getValue(threadKey))
+        }
+
+    @Test
+    fun `更新で、保存したdatを読むときにIOExceptionが出たら、Rangeなしで全部取る`() =
+        runTest {
+            val store = FakeBoardFileStore(datReadError = IOException("読めません"))
+            val http = FakeHttpSource(oneLine, ranged = FakeRangedResponse(ByteArray(0)))
+
+            val loaded = boardRepository(http, store).updateBoardThread(boardUrl, threadKey).getOrThrow()
+
+            assertEquals("t", loaded.thread.title)
+            assertEquals(emptyList<Pair<String, Long>>(), http.requestedFroms)
+            assertEquals(listOf(datUrl), http.requestedUrls)
+        }
+
+    @Test
+    fun `更新の前に渡されたディスパッチャーへ切り替える`() =
+        runTest {
+            val workerDispatcher = ManualDispatcher()
+            val store = FakeBoardFileStore()
+            val repository =
+                DefaultThreadRepository(
+                    datSource = FakeDatSource(),
+                    httpSource = FakeHttpSource(oneLine),
+                    boardFileStore = store,
+                    boardType = BoardType.ZeroChannelPlus,
+                    dispatcher = workerDispatcher,
+                )
+
+            val result = async { repository.updateBoardThread(boardUrl, threadKey) }
+            advanceUntilIdle()
+            try {
+                assertFalse(result.isCompleted)
+                assertTrue(store.datReads.isEmpty())
+            } finally {
+                workerDispatcher.runAll()
+            }
+            advanceUntilIdle()
+
+            assertEquals(
+                "t",
+                result
+                    .await()
+                    .getOrThrow()
+                    .thread.title,
+            )
+        }
 }

@@ -20,6 +20,9 @@ enum class ThreadLoadFailure {
 
     /** 取れなかった。2xx 以外の応答と、つながらないときを含む。板のスレッドを取るときだけの理由。 */
     FetchFailed,
+
+    /** 取り直したスレッドのレスの数が、保存した dat より減っていた。保存した dat は変えない。更新のときだけの理由。 */
+    PostsDecreased,
 }
 
 /** [ThreadRepository] が、読めなかった原因を [failure] に持たせて、失敗の [Result] に入れる例外。 */

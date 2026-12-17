@@ -20,6 +20,7 @@ import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -442,5 +443,163 @@ class OkHttpSourceTest {
 
             // このテストでは、出てきた例外は元の例外と同じインスタンスではなく、同じ型で作り直されたもので、元の例外はその cause だった。そのため、元の例外が error か error.cause であることを確かめる。
             assertTrue("error: $error", error is IllegalStateException && (error === thrown || error.cause === thrown))
+        }
+
+    // ---- 始まりの位置を渡して取る (readFrom) ----
+
+    private fun partial(
+        text: String,
+        contentRange: String?,
+    ) = MockResponse
+        .Builder()
+        .code(206)
+        .apply { if (contentRange != null) addHeader("Content-Range", contentRange) }
+        .body(text)
+        .build()
+
+    private suspend fun TestScope.readFromTest(
+        start: Long,
+        maxBytes: Int = 1024,
+    ): Pair<RangedBody, String> {
+        var kind: RangedBody? = null
+        val text =
+            source().readFrom(server.url("/dat").toString(), start, maxBytes, timeout = null) { body ->
+                kind = body
+                body.stream.readBytes().toString(Charsets.US_ASCII)
+            }
+        return kind!! to text
+    }
+
+    @Test
+    fun `始まりの位置を渡すと、Rangeのヘッダーに始まりの位置を付けて取る`() =
+        runTest {
+            server.enqueue(partial("\nabc", "bytes 9-12/13"))
+
+            readFromTest(start = 9)
+
+            assertEquals("bytes=9-", server.takeRequest(5, TimeUnit.SECONDS)!!.headers["Range"])
+            assertEquals(1, server.requestCount)
+        }
+
+    @Test
+    fun `Rangeを付けた要求には、Accept-Encodingを付けない`() =
+        runTest {
+            server.enqueue(partial("\nabc", "bytes 9-12/13"))
+
+            readFromTest(start = 9)
+
+            assertNull(server.takeRequest(5, TimeUnit.SECONDS)!!.headers["Accept-Encoding"])
+        }
+
+    @Test
+    fun `206のときは、Content-Rangeの始まりの位置と本文をブロックに渡す`() =
+        runTest {
+            server.enqueue(partial("\nabc", "bytes 9-12/13"))
+
+            val (kind, text) = readFromTest(start = 9)
+
+            assertEquals(9L, (kind as RangedBody.Partial).contentRangeStart)
+            assertEquals("\nabc", text)
+        }
+
+    @Test
+    fun `Content-Rangeの全体の大きさが不明のときも、始まりの位置を読める`() =
+        runTest {
+            server.enqueue(partial("\nabc", "bytes 9-12/*"))
+
+            val (kind, _) = readFromTest(start = 9)
+
+            assertEquals(9L, (kind as RangedBody.Partial).contentRangeStart)
+        }
+
+    @Test
+    fun `206でContent-Rangeがないときは、始まりの位置はnullになる`() =
+        runTest {
+            server.enqueue(partial("\nabc", null))
+
+            val (kind, _) = readFromTest(start = 9)
+
+            assertNull((kind as RangedBody.Partial).contentRangeStart)
+        }
+
+    @Test
+    fun `206でContent-Rangeを読み取れないときは、始まりの位置はnullになる`() =
+        runTest {
+            server.enqueue(partial("\nabc", "bytes */13"))
+
+            val (kind, _) = readFromTest(start = 9)
+
+            assertNull((kind as RangedBody.Partial).contentRangeStart)
+        }
+
+    @Test
+    fun `206以外の2xxのときは、全体が返ったものとして本文をブロックに渡す`() =
+        runTest {
+            server.enqueue(body("whole"))
+
+            val (kind, text) = readFromTest(start = 9)
+
+            assertTrue(kind is RangedBody.Whole)
+            assertEquals("whole", text)
+        }
+
+    @Test
+    fun `416のときは、ブロックを呼ばずにステータスを持つ例外を投げる`() =
+        runTest {
+            server.enqueue(MockResponse.Builder().code(416).build())
+            var called = false
+
+            val error =
+                runCatching {
+                    source().readFrom(server.url("/dat").toString(), 9, 1024, timeout = null) { called = true }
+                }.exceptionOrNull()
+
+            assertEquals(416, (error as? HttpStatusException)?.code)
+            assertFalse(called)
+        }
+
+    @Test
+    fun `始まりの位置が負のときは、要求を出さずにIllegalArgumentExceptionを投げる`() =
+        runTest {
+            var called = false
+
+            val error =
+                runCatching {
+                    source().readFrom(server.url("/dat").toString(), -1, 1024, timeout = null) { called = true }
+                }.exceptionOrNull()
+
+            assertTrue(error is IllegalArgumentException)
+            assertFalse(called)
+            assertEquals(0, server.requestCount)
+        }
+
+    @Test
+    fun `始まりの位置を渡して取るときも、本文が上限を超えると上限の例外になる`() =
+        runTest {
+            server.enqueue(partial("a".repeat(11), "bytes 9-19/20"))
+
+            val error = runCatching { readFromTest(start = 9, maxBytes = 10) }.exceptionOrNull()
+
+            assertTrue(error is FileTooLargeException)
+        }
+
+    @Test
+    fun `始まりの位置を渡して取るときも、渡されたディスパッチャーへ切り替えてから要求を出す`() =
+        runTest {
+            val workerDispatcher = ManualDispatcher()
+            server.enqueue(partial("\nabc", "bytes 9-12/13"))
+            val source = OkHttpSource(client = OkHttpClient(), dispatcher = workerDispatcher)
+
+            val result = async { source.readFrom(server.url("/dat").toString(), 9, 1024, timeout = null) { it.stream.readBytes().size } }
+            advanceUntilIdle()
+            try {
+                assertFalse(result.isCompleted)
+                assertEquals(0, server.requestCount)
+            } finally {
+                workerDispatcher.runAll()
+            }
+            advanceUntilIdle()
+
+            assertEquals(4, result.await())
         }
 }

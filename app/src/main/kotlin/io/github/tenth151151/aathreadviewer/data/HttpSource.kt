@@ -26,4 +26,39 @@ interface HttpSource {
         timeout: Duration?,
         block: (stream: InputStream) -> T,
     ): T
+
+    /**
+     * [url] を、[start] バイト目から後ろだけ取る (`Range: bytes=<start>-` を付ける)。応答を [RangedBody] にして [block] に渡し、[block] の結果を返す。
+     * 206 は [RangedBody.Partial]、206 以外の 2xx は [RangedBody.Whole] で、本文を読む前に見分けられる。
+     * 416 を含む 2xx 以外は、[read] と同じく [HttpStatusException] で、[block] を呼ばない。
+     * [start] が負のときは、呼び出しを作る前に [IllegalArgumentException] を投げる (呼び出し側の誤りなので、呼び出し側は捕まえない)。
+     * [maxBytes]、[timeout]、取り消し、[block] の例外、ストリームが [FileTooLargeException] を投げることは [read] と同じである。
+     * [maxBytes] は、返った本文の大きさに対する上限である。[start] の分は含まない。
+     */
+    suspend fun <T> readFrom(
+        url: String,
+        start: Long,
+        maxBytes: Int,
+        timeout: Duration?,
+        block: (body: RangedBody) -> T,
+    ): T
+}
+
+/**
+ * [HttpSource.readFrom] の応答。本文のストリームと、どの範囲が返ったかを持つ。
+ * ストリームは [HttpSource.readFrom] の `block` が終わったら閉じる。
+ */
+sealed interface RangedBody {
+    val stream: InputStream
+
+    /** ステータスが 206 の応答。[contentRangeStart] は `Content-Range` の始まりの位置で、ヘッダーがないときと読み取れないときは null。 */
+    class Partial(
+        val contentRangeStart: Long?,
+        override val stream: InputStream,
+    ) : RangedBody
+
+    /** 206 以外の 2xx の応答。`Range` が無視されて全体が返ったものとして扱う。 */
+    class Whole(
+        override val stream: InputStream,
+    ) : RangedBody
 }
