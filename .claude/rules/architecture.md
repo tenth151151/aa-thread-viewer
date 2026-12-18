@@ -223,5 +223,8 @@ Fake を使います。
 - KSP の概要: https://kotlinlang.org/docs/ksp-overview.html
 - lint の設定 (`lint.xml`): https://developer.android.com/studio/write/lint
 - OkHttp 5.5.1 の `OkHttpClient` (共有): https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/OkHttpClient.kt
+- Material の Snackbar (material-components-android の docs): https://github.com/material-components/material-components-android/blob/master/docs/components/Snackbar.md
+
+Material Design の資料は、m3.material.io を web-fetch で読もうとすると、本文が取れずタイトルだけでした (2 回試しました)。material-components-android の `docs/components/` の Snackbar のページ (Markdown) は、本文が読めました。ほかのコンポーネントのページは確かめていません。
 
 Hilt、KSP、androidx.hilt、Room の版と、ビルドの結果は、このリポジトリで確かめたものです (`.claude/rules/build-upgrades.md` の「Hilt の注意」と「Room の注意」の節)。公式のページに書いてあることではありません。
