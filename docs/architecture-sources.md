@@ -1,0 +1,43 @@
+# 出典
+
+Android の設計の決まり (`.claude/rules/architecture.md` と `.claude/rules/architecture-details.md`) の根拠にした資料の一覧です。
+
+- Guide to app architecture: https://developer.android.com/topic/architecture
+- Architecture recommendations: https://developer.android.com/topic/architecture/recommendations
+- UI layer: https://developer.android.com/topic/architecture/ui-layer
+- UI events: https://developer.android.com/topic/architecture/ui-layer/events
+- State holders and UI state: https://developer.android.com/topic/architecture/ui-layer/stateholders
+- Data layer: https://developer.android.com/topic/architecture/data-layer
+- Domain layer: https://developer.android.com/topic/architecture/domain-layer
+- Test doubles: https://developer.android.com/training/testing/fundamentals/test-doubles
+- Lifecycle のリリースノート: https://developer.android.com/jetpack/androidx/releases/lifecycle
+- androidx.hilt のリリースノート (`hiltViewModel` を新しい artifact とパッケージに移したこと): https://developer.android.com/jetpack/androidx/releases/hilt
+- androidx.hilt.navigation.compose の `hiltViewModel` のリファレンス (非推奨の表示): https://developer.android.com/reference/kotlin/androidx/hilt/navigation/compose/hiltViewModel.composable
+- Hilt と Jetpack (ViewModel の注入と、WorkManager への注入): https://developer.android.com/training/dependency-injection/hilt-jetpack
+- ViewModel と `SavedStateHandle` (状態の保存とテスト): https://developer.android.com/topic/libraries/architecture/viewmodel/viewmodel-savedstate
+- Compose の状態のホイスティング (ビジネスロジックが読み書きする UI 要素の状態を state holder に上げる): https://developer.android.com/develop/ui/compose/state-hoisting
+- Hilt の基本 (@Provides、qualifier、@ApplicationContext): https://developer.android.com/training/dependency-injection/hilt-android
+- Flow のテスト (`stateIn` と `backgroundScope`): https://developer.android.com/kotlin/flow/test
+- Coroutines のベストプラクティス (ディスパッチャーの注入と main-safe): https://developer.android.com/kotlin/coroutines/coroutines-best-practices
+- コルーチンのテスト (`StandardTestDispatcher` と `advanceUntilIdle`): https://developer.android.com/kotlin/coroutines/test
+- Navigation 3 のはじめかた: https://developer.android.com/guide/navigation/navigation-3/get-started
+- Now in Android の DispatchersModule (@Provides で Dispatchers.IO を返すモジュール): https://github.com/android/nowinandroid/blob/main/core/common/src/main/kotlin/com/google/samples/apps/nowinandroid/core/common/network/di/DispatchersModule.kt
+- Now in Android の NiaDispatchers (enum を引数に取る @Dispatcher の qualifier): https://github.com/android/nowinandroid/blob/main/core/common/src/main/kotlin/com/google/samples/apps/nowinandroid/core/common/network/NiaDispatchers.kt
+- Navigation 3 のレシピ (画面ごとの ViewModel のスコープと、assisted injection と creationCallback で画面のキーを ViewModel に渡す書き方): https://developer.android.com/guide/navigation/navigation-3/recipes/passingarguments
+- Dagger 2.60 のリリースノート: https://github.com/google/dagger/releases/tag/dagger-2.60
+- Gradle の依存関係の constraints (既定では「この版以上」を表すこと。推移的に入らなければ何もしないこと): https://docs.gradle.org/9.9.3/userguide/dependency_constraints.html
+- Room のページ (データベースのインスタンスはアプリで 1 つ): https://developer.android.com/training/data-storage/room
+- Room のテストのページ: https://developer.android.com/training/data-storage/room/testing-db
+- Room 3 のリリースノート: https://developer.android.com/jetpack/androidx/releases/room3
+- KMP の SQLite のページ (`BundledSQLiteDriver`): https://developer.android.com/kotlin/multiplatform/sqlite
+- Room 3 の `RoomDatabase.Builder` のリファレンス: https://developer.android.com/reference/kotlin/androidx/room3/RoomDatabase.Builder
+- Kotlin 2.2.0 の新機能 (`-Xwarning-level`): https://kotlinlang.org/docs/whatsnew22.html
+- Kotlin 2.1.0 の新機能 (extra checks): https://kotlinlang.org/docs/whatsnew21.html
+- KSP の概要: https://kotlinlang.org/docs/ksp-overview.html
+- lint の設定 (`lint.xml`): https://developer.android.com/studio/write/lint
+- OkHttp 5.5.1 の `OkHttpClient` (共有): https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/OkHttpClient.kt
+- Material の Snackbar (material-components-android の docs): https://github.com/material-components/material-components-android/blob/master/docs/components/Snackbar.md
+
+Material Design の資料は、m3.material.io を web-fetch で読もうとすると、本文が取れずタイトルだけでした (2 回試しました)。material-components-android の `docs/components/` の Snackbar のページ (Markdown) は、本文が読めました。ほかのコンポーネントのページは確かめていません。
+
+Hilt、KSP、androidx.hilt、Room の版と、ビルドの結果は、このリポジトリで確かめたものです (`.claude/rules/build-upgrades.md` の「Hilt の注意」と「Room の注意」の節)。公式のページに書いてあることではありません。

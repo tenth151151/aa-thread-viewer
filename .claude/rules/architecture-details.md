@@ -1,0 +1,82 @@
+---
+paths:
+  - "app/src/**"
+---
+
+# アーキテクチャの詳細
+
+`.claude/rules/architecture.md` の決まりのうち、画面ごとの詳細、確かめた事実、資料から分かったことを置くファイルです。見出しは、`architecture.md` の節に対応します。アプリのコードを追加、変更、レビューするときは、`architecture.md` とあわせて読みます。
+
+## 画面の設計
+
+### プロセスが作り直されたあとに戻す状態
+
+`.claude/rules/architecture.md` の「画面の設計」の節の、プロセスが作り直されたあとに戻す決まりの詳細です。
+
+- 何を保存するかは、画面ごとに決めます。`BoardListViewModel` は、次のものだけを `SavedStateHandle` に保存します (どちらも、`.claude/rules/architecture.md` の「画面の設計」の節の、ビジネスロジックが読み書きする UI 要素の状態の例です)。
+  - 板を足すダイアログが開いているか。
+  - 開いている、表示名を変えるダイアログか板を消すダイアログの、種類と対象の板 (URL と、開いたときの表示名)。ダイアログは同時に 1 つだけ開くので、組を 1 つだけ持ちます。次のときに、この組を消します。ダイアログを閉じたとき、表示名を変えられたとき、板を消せたとき、板を消したあとで「取得済みのデータを消せなかった」ことを知らせる状態に入ったときです。表示名を変えられなかったときと、板を消せなかったときは、もう一度操作できるように、組を残します。名前を変えたあとや板が消えたあとにも組を残すと、プロセスが作り直されたときに、終わった操作のダイアログが開き直されるためです。
+
+  次のものは保存しません。
+  - 板の一覧は、データ層から読み直せるためです。
+  - 足している途中か (`isAdding`)、変えている途中か (`isRenaming`)、消している途中か (`isDeleting`) は、その処理が `viewModelScope` のコルーチンで動いています (`addBoard`、`renameBoard`、`deleteBoard`)。プロセスが作り直されると、このコルーチンは残らない (推論です。資料では確かめていません) ので、戻すと終わらない「足している途中」になります。戻した状態では、閉じる操作と実行する操作が、途中のときは何もせずに戻る (`BoardListViewModel.kt`) ので、ダイアログを閉じることも、もう一度実行することもできなくなります。
+  - 足せなかった理由、変えられなかった理由、消せなかった理由は、もう一度操作すれば出し直せるためです。
+- 入れかけの URL と、入れかけの表示名と、板を消すダイアログの「取得済みのデータも削除する」のチェックは、ダイアログの中の `rememberSaveable` で保存します。チェックの初期値は、外した状態です。
+- `ThreadListViewModel` (スレッド一覧) は、`SavedStateHandle` に何も保存せず、受け取りません。一覧は、保存した `subject.txt` から作り直せるためです。板の URL は、画面のキー (`ThreadListKey`) がバックスタックと一緒に戻るためです。
+- 確かめた事実: Android 17 のエミュレータで確かめました。板を足すダイアログを開いて URL を入れかけ、ホームで裏に回してから `am kill` し、最近使ったアプリから戻すと、ダイアログが開いた状態で、入れかけの URL が 1 回分だけ入って戻りました。板を足すダイアログで、開け閉めを保存しないと、ダイアログが閉じて戻り、次に開くと前の文字の後ろに入れた文字がつながりました。同じ手順で、表示名を変えるダイアログに名前を入れかけて戻すと、ダイアログが開いた状態で、入れかけの名前が 1 回分だけ入って戻りました。板を消すダイアログで「取得済みのデータも削除する」のチェックを入れて戻すと、ダイアログが開いた状態で、チェックが入ったまま戻りました。表示名を変えるダイアログと板を消すダイアログで確かめたのは、画面の部品の一覧 (`uiautomator dump`) の文字とチェックの状態です。戻したあとの見た目は、スクリーンショットでは確かめていません。
+- `.claude/rules/architecture.md` の「画面の設計」の節の、プロセスが作り直されたあとに戻す決まりの理由です。公式の ViewModel と `SavedStateHandle` のページが、ビジネスロジックで使う状態は ViewModel に持たせて `SavedStateHandle` で保存し、UI のロジックで使う状態は Compose の `rememberSaveable` で保存するとしているためです。同じページが、`SavedStateHandle` を受け取る ViewModel のテストは、必要な値を入れた `SavedStateHandle` を作って渡すとしています。公式の Hilt と Jetpack のページは、`@HiltViewModel` を付け、ViewModel のコンストラクタに `@Inject` を付けるとしています (例のコンストラクタが `SavedStateHandle` を受け取っています)。
+- 公式の ViewModel と `SavedStateHandle` のページには、Compose では、ホストの `Activity` が stop したとき (アプリを裏に回したときなど) にだけ、書き込んだデータが保存されるとあります。
+
+### UI state の公開
+
+- 今の `BoardListViewModel` は、データ層の `Flow` (板の一覧。`BoardRepository.observeBoards()`) を `init` で集めて `MutableStateFlow` に書き、`asStateFlow()` で公開していて、`.claude/rules/architecture.md` の「画面の設計」の節の、`stateIn` で公開する決まりに合わせていません。合わせるかどうかは、別に決めます。
+- 例は `ThreadListViewModel` です。読み込みと取り直しの結果を持つ中の状態 (`MutableStateFlow`) と、保存済みのスレッドのキーの集合の `Flow` を `combine` でまとめ、`stateIn` で公開します。読み込みと取り直しの処理は、中の状態を読み書きします。中の状態と `combine` でまとめる形は、公式のページ (UI layer、State holders and UI state、Architecture recommendations、Flow のテスト、StateFlow と SharedFlow のページ) には見つかりませんでした。
+
+### 知らせ
+
+- 出している途中にほかの画面へ移ると、出し終えたことが ViewModel に届かず、戻ったときに同じ知らせがもう一度出ることがあります。移ると `LaunchedEffect` が取り消され、`showSnackbar` のあとに出し終えたことを知らせる作りでは、そこに届かないためと考えられます (取り消しの経路は、確かめていません)。ViewModel は画面のエントリーにスコープしていて残ります。どの知らせも同じ仕組みなので、同じことが起きうるものとして受け入れます。知らせは、出し終えるまで残るものとして扱います。
+- 確かめた事実: Android 17 のエミュレータで、スレッド一覧で取り直しに失敗した Snackbar が出たあと、約 1 秒でスレッドの画面へ移って戻ると、戻って約 1 秒後に同じ Snackbar がもう一度出ました。3 回試して 3 回とも出ました (そのうち 1 回は、スレッドの画面に 15 秒いてから戻りました)。取り直しをせずにスレッドを開いて戻ったときは、1 回試して、Snackbar は出ませんでした。保存できなかったことの Snackbar (スレッド一覧とスレッドの画面) では、確かめていません。画面を回したときにも同じことが起きるかは、確かめていません。
+
+## 画面の切り替え
+
+### デコレーター
+
+`NavDisplay` の `entryDecorators` は、`NavDisplay` 全体で 1 つのリストです。ViewModel を持つ画面があるときは、このリストに `rememberSaveableStateHolderNavEntryDecorator()` と `rememberViewModelStoreNavEntryDecorator()` を、この順で並べます。`entryDecorators` を指定すると既定のリストが置き換わるので、`rememberSaveableStateHolderNavEntryDecorator()` も必ず並べます。並べないと、エントリーごとの `rememberSaveable` の状態が保たれないおそれがあります。出典は `docs/architecture-sources.md` の「出典」の節の Navigation 3 のレシピです。
+
+## 層
+
+### スレッドの切り替え
+
+- データ源と、それを使う Repository が、どちらもブロッキングの処理を含むときは、両方が自分で切り替えます (`ContentResolverDatSource` と `DefaultThreadRepository`)。両方に、同じ `@Dispatcher(AatvDispatchers.IO)` の `Dispatchers.IO` を渡します。解析は、データ源の `read` に渡すブロックの中で動き、データ源のディスパッチャーで動くので、Repository に別のディスパッチャーを渡しても、解析のスレッドは変わらないためです。Repository の切り替えは、データ源の実装が切り替えるかどうかに頼らず、自分の関数を main-safe にするためのものです。二重の `withContext` は、`.claude/rules/architecture.md` の「スレッドの切り替え」の節の、処理をするクラス自身が切り替える決まりのとおりです。
+
+## DI
+
+### Room のデータベース
+
+- Room のデータベース (`BoardDatabase`) は、アプリで 1 つにし、`di/DatabaseModule` の `@Singleton` の `@Provides` で渡します。公式の Room のページが、アプリが単一のプロセスで動くときは、シングルトンのパターンでデータベースのインスタンスを作るよう勧めているためです。今のアプリは単一のプロセスです (`AndroidManifest.xml` に `android:process` の指定がありません)。
+  - ドライバーは `BundledSQLiteDriver` を `setDriver` で渡します。Room 3 では、データベースを作るのにドライバーの指定が必須です。
+  - 問い合わせを動かすディスパッチャーは、注入した `@Dispatcher(AatvDispatchers.IO)` を `setQueryCoroutineContext` で渡します。
+
+### dat の取得のタイムアウト
+
+`.claude/rules/architecture.md` の「DI」の節の、`OkHttpClient` の項の続きです。
+
+- dat の取得だけ、呼び出しごとのタイムアウトを 120 秒にします (`DefaultThreadRepository` の `FETCH_TIMEOUT`。`HttpSource.read` と `HttpSource.readFrom` の `timeout` に渡します)。`SETTING.TXT` と `subject.txt` は `null` を渡し、クライアントの 30 秒のままです。
+- 呼び出しごとのタイムアウトは、OkHttp 5.5.1 で、クライアントの呼び出し全体のタイムアウトより長くても短くても、こちらが使われました (`MockWebServer` のテストで確かめました。`OkHttpSourceTest` と `OkHttpSource` の KDoc)。呼び出しごとのタイムアウトは 1 ミリ秒以上で、それより短い値は、呼び出しを作る前に `IllegalArgumentException` にします。
+- 120 秒の理由: dat の上限の 32 MiB を 120 秒で取り切るのに要る速さは、計算で約 2.2 Mbps です (32 × 1024 × 1024 × 8 ÷ 120 ≒ 2,236,962 bps)。開発用のコンテナのネットワークで、16,771,173 バイトの dat を 3 回取ったところ、2.1 から 3.0 秒でした。これは端末の回線の速さではありません。
+- 120 秒にした判断: 約 2.2 Mbps より遅い回線では、上限の大きさの dat を取り切れないことがあります。また、本文を少しずつ返す相手には、dat の取得で 120 秒まで待つことになります (`.claude/rules/architecture.md` の「DI」の節の、`OkHttpClient` の項で書いている 30 秒のおそれが、dat の取得では 120 秒まで広がります)。
+
+### assisted injection
+
+- 画面のキーの値 (Uri など) を受け取る ViewModel は、assisted injection にします。コンストラクタに `@AssistedInject` を付け、キーの値の引数に `@Assisted` を付けます。ViewModel の中に `@AssistedFactory` の interface (`Factory`) を置き、`@HiltViewModel(assistedFactory = ThreadViewModel.Factory::class)` で結び付けます。
+- 画面 (`XxxScreen` を呼ぶ側。`AatvNavDisplay` のエントリー) は、`hiltViewModel<XxxViewModel, XxxViewModel.Factory>(creationCallback = { it.create(key.uri) })` で ViewModel を受け取ります。公式の Navigation 3 のレシピは、この形 (assisted injection と `creationCallback`) で、画面のキーを ViewModel に渡しています。
+  - キーの値をそのまま渡す形のほかに、キーから作った型を渡す形もあります。`ThreadViewModel` は、2 つの画面のキー (`LocalDatKey` (端末で選んだ dat) と `BoardThreadKey` (板のスレッド)) のエントリーから、読む元 (`ThreadSource`) を作って `Factory.create` に渡します (`AatvNavDisplay`)。
+- 画面のキーの値を受け取らない ViewModel (`BoardListViewModel`) は、`@Inject constructor` のままにし、`AatvNavDisplay` のエントリーで `hiltViewModel<BoardListViewModel>()` で受け取ります。
+
+## テスト
+
+- `OkHttpSource` は、`HttpSource` の Fake を作らず、`MockWebServer` (`mockwebserver3`) を相手に、本物の OkHttp で確かめます。`NetworkModule` のクライアントの、転送を追わない設定も、同じ `MockWebServer` で確かめます。呼び出し全体のタイムアウトは、設定の値と、本文をゆっくり返す応答で全体のタイムアウトに掛かることを確かめます。コルーチンを取り消すと、応答のヘッダーを待つ間も本文を読む間も、呼び出しが止まることを、本文をゆっくり返す応答と、ヘッダーを遅らせた応答で確かめます。呼び出しごとのタイムアウトが、クライアントの値より長くても短くても使われることも確かめます。
+- `FileBoardFileStore` は、JUnit の `TemporaryFolder` に本物のファイルを書いて確かめます。
+- `BoardDao` と `RoomBoardStore` は、メモリ上の本物の Room のデータベースで確かめます。
+  - DAO のテスト: `testImplementation` の `androidx.sqlite:sqlite-bundled-jvm` と、`Context` を使わない `Room.inMemoryDatabaseBuilder<T>()` に `setDriver(BundledSQLiteDriver())` を渡して、JVM で動かします。Room 3.0.3、`androidx.sqlite` 2.7.1 では、`sqlite-bundled` のままだと、Android 向けのものが選ばれ、`UnsatisfiedLinkError` になりました。`sqlite-bundled-jvm` を使う形が公式のページに書かれているかは、確かめていません。
+- `MockWebServer` は、HTTP の実物に近い相手で、モックのライブラリ (`.claude/rules/architecture.md` の「テスト」の節の項目) とは別のものとして使います。
