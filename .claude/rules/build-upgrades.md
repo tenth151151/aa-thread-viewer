@@ -13,7 +13,7 @@ paths:
 
 # 版を上げるときの注意
 
-Hilt、KSP、androidx.hilt、Room の版を上げたり、足したりするときの注意と、確かめた事実を置くファイルです。設計の方針は `architecture.md` にあります。
+Hilt、KSP、androidx.hilt、Room、Navigation 3、kotlinx-serialization、Lifecycle の版を上げたり、足したりするときの注意と、確かめた事実を置くファイルです。設計の方針は `architecture.md` にあります。
 
 ## Hilt の注意
 
@@ -30,19 +30,25 @@ Hilt、KSP、androidx.hilt、Room の版を上げたり、足したりすると�
 - プロセッサのクラスパスの脆弱性対策: KSP のプロセッサのクラスパス (`ksp` で始まり `ProcessorClasspath` で終わる configuration) と、Hilt の Gradle プラグインが作る注釈プロセッサのクラスパス (`hiltAnnotationProcessor` で始まる configuration) と、名前が `kspClasspath` で終わる configuration にも、`androidLintTool` と同じ constraints を足しています (`app/build.gradle.kts`)。`kspClasspath` で終わる名前に今当たるのは、AGP の内部の KSP 用クラスパス (`_agp_internal_*_kspClasspath`) です。AGP の版で名前が変わるおそれがあり、名前が変わっても当たり続けるとは限りません。KSP を動かすときに使われるかも確かめていません。constraints の当て漏れは、`./gradlew check` が頼る `checkBuildConstraints` が見つけます。検査の説明は、`gradle/build-constraints-check.gradle.kts` のコメントを正とします。Hilt や AGP を上げたあとに Dependabot alerts が出たら、constraints を見直します。
 - Kotlin のメタデータを読む版の引き上げ: Hilt の注釈プロセッサのクラスパス (`hiltAnnotationProcessor` で始まる configuration) の `org.jetbrains.kotlin:kotlin-metadata-jvm` を、カタログの Kotlin の版に引き上げる constraint を足しています (`app/build.gradle.kts`)。依存の追加ではなく、推移的に入っている版を上げるだけです。KSP のクラスパスには足していません。
   - この constraint は `checkBuildConstraints` の対象外です。`checkBuildConstraints` は `buildConstraintNotations` の一覧にあるライブラリだけを調べ (`gradle/build-constraints-check.gradle.kts`)、`kotlin-metadata-jvm` はこの一覧にないためです。configuration の名前が変わって constraint が当たらなくなっても、この検査は見つけないと考えられます (推論です。確かめていません)。
-  - constraint は、既定では「この版以上」を表すので、推移的に入る版のほうが新しいときは、その新しい版が使われます。対象のライブラリが推移的に入らないときは、何もしません (依存を足しません)。Gradle 9.9.3 の資料の文面は、"By default, a constraint expresses "at least this version", so Gradle can still upgrade past it." と "If `commons-codec` isn't brought in transitively, the constraint is a no-op (it doesn't add the module)." です (`architecture.md` の「出典」の節の Gradle の依存関係の constraints)。資料による説明で、このリポジトリで動かして確かめたものではありません。
+  - constraint は、既定では「この版以上」を表すので、推移的に入る版のほうが新しいときは、その新しい版が使われます。対象のライブラリが推移的に入らないときは、何もしません (依存を足しません)。Gradle 9.9.3 の資料の文面は、"By default, a constraint expresses "at least this version", so Gradle can still upgrade past it." と "If `commons-codec` isn't brought in transitively, the constraint is a no-op (it doesn't add the module)." です (`docs/architecture-sources.md` の「出典」の節の Gradle の依存関係の constraints)。資料による説明で、このリポジトリで動かして確かめたものではありません。
   - 確かめた事実: 使い捨てのコピーで、Hilt 2.61、KSP 2.3.15、Room 3.0.3、Kotlin 2.5.0 にして `./gradlew check assembleDebug` を 1 回実行すると、この constraint がないときは、`:app:hiltJavaCompileDebug` が `Provided Metadata instance has version 2.5.0, while maximum supported version is 2.4.0. To support newer versions, update the kotlin-metadata-jvm library.` で落ちました。そのときの `hiltAnnotationProcessor*` の `kotlin-metadata-jvm` は 2.3.21 でした。constraint を足して `./gradlew clean` のあとに `./gradlew check assembleDebug --rerun-tasks` を 1 回実行すると、`hiltAnnotationProcessorDebug` の版が 2.5.0 になり、通りました。`--rerun-tasks` を付けずに実行したときも、1 回通りました。
   - 確かめていないこと: Hilt や Dagger の新しい版が Kotlin 2.5 に対応しているか。KSP のクラスパスでも引き上げが要るか。「最大で読める版」と `kotlin-metadata-jvm` の版の一般的な関係。
 - Dagger 2.60 以降では、Hilt の Gradle プラグインを使うとき、プラグインが管理するフラグを設定すると、エラーになります。
 - `.github/dependabot.yml` の `hilt-ksp` グループに、Dagger と Hilt のライブラリ、Hilt の Gradle プラグイン、KSP のプラグインをまとめています。生成コードの警告で CI が落ちたときに、ほかの更新と切り分けやすくするためです。
 - 渡し忘れ: ディスパッチャー (`@Dispatcher(AatvDispatchers.IO)` など) の渡し忘れは、Dagger のコンパイル時の検査で見つかります。ほかの束縛の渡し忘れは確かめていません。使い捨てのコピーで `DispatchersModule` の `@Provides` を外すと、`./gradlew assembleDebug` が `hiltJavaCompileDebug` で `[Dagger/MissingBinding]` のエラー (`cannot be provided without an @Provides-annotated method`) になりました (Hilt 2.60.1)。
-- WorkManager を使うときは、Worker に依存を注入するための追加の設定が要ります。公式の Hilt と Jetpack のページ (`architecture.md` の「出典」の節) では、`androidx.hilt:hilt-work` と、追加の注釈プロセッサ (`androidx.hilt:hilt-compiler`) を足し、Worker に `@HiltWorker` を付け、`Application` で WorkManager の設定に `HiltWorkerFactory` を渡し、マニフェストから WorkManager の既定の初期化を外すとしています。この `androidx.hilt:hilt-compiler` は、`com.google.dagger:hilt-compiler` とは別のライブラリなので、カタログの別名も分けます。版と書き方は、足すときに公式のページで確かめます。
+- WorkManager を使うときは、Worker に依存を注入するための追加の設定が要ります。公式の Hilt と Jetpack のページ (`docs/architecture-sources.md` の「出典」の節) では、`androidx.hilt:hilt-work` と、追加の注釈プロセッサ (`androidx.hilt:hilt-compiler`) を足し、Worker に `@HiltWorker` を付け、`Application` で WorkManager の設定に `HiltWorkerFactory` を渡し、マニフェストから WorkManager の既定の初期化を外すとしています。この `androidx.hilt:hilt-compiler` は、`com.google.dagger:hilt-compiler` とは別のライブラリなので、カタログの別名も分けます。版と書き方は、足すときに公式のページで確かめます。
 
 ## Room の注意
 
 使っている版は、Room 3.0.3 (`androidx.room3`)、`androidx.sqlite` 2.7.1 です (`gradle/libs.versions.toml`)。AGP 9.5.3 と KSP 2.3.15 (`gradle/libs.versions.toml`)、Kotlin 2.4.21、JDK 25 (`versions.properties`) で、`./gradlew check assembleDebug` が通ることを確かめました。今の Kotlin の版は、`gradle/libs.versions.toml` を見ます。この節の確かめた事実も、上の版 (Kotlin 2.4.21) で確かめたもので、Kotlin 2.5.0 では確かめ直していません (Kotlin 2.5.0 での実行の記録は、「Hilt の注意」の節の「Kotlin のメタデータを読む版の引き上げ」の項に書いたものだけです)。次は、版を上げたり、足したりするときの注意です。
 
 - 生成コードの警告: Room 3 は Kotlin のコードだけを生成するので、その警告が Kotlin のコンパイラの `allWarningsAsErrors` と `extraWarnings` に当たります。2 つの警告 (`REDUNDANT_VISIBILITY_MODIFIER` と `CAN_BE_VAL`) を `-Xwarning-level` で無効にし、lint の `RestrictedApi` は `app/lint.xml` で KSP の生成物だけ外しています。範囲と、ほかの警告が出たときの扱いは、`.claude/rules/tdd.md` の「運用」の節を見ます。
-- DAO のテストと enum の保存の決まりは、`architecture.md` の「テスト」の節と「DI」の節にあります。
+- DAO のテストの決まりは、`.claude/rules/architecture-details.md` の「テスト」の節に、enum の保存の決まりは、`architecture.md` の「DI」の節にあります。
 - `.github/dependabot.yml` の `room` グループに、Room 3 のライブラリ、Room の Gradle プラグイン、`androidx.sqlite` のライブラリをまとめています。生成コードの警告で CI が落ちたときに、ほかの更新と切り分けやすくするためです。
 - Room の生成クラスのカバレッジは、`.claude/rules/tdd.md` の「運用」の節を見ます。
+
+## Navigation 3 と Lifecycle の注意
+
+- 画面を 2 つ以上にするとき (`NavDisplay` を入れるとき) に、`androidx.navigation3` の `navigation3-runtime` と `navigation3-ui` を足します。あわせて、`kotlinx-serialization-core` と、Kotlin の serialization のプラグイン (`org.jetbrains.kotlin.plugin.serialization`) を足します。`kotlinx-serialization-core` は、画面のキーをシリアライズできるようにするためです (出典は `docs/architecture-sources.md` の「出典」の節の Navigation 3 のはじめかた)。プラグインは公式では任意とされていますが、本プロジェクトでは、画面のキーに `@Serializable` を付けてシリアライザーを生成するので、足します。serialization のプラグインの版は、Kotlin の版にそろえます。
+- `NavDisplay` と ViewModel を持つ画面の両方がそろったときに、`lifecycle-viewmodel-navigation3` を足します。
+- Lifecycle のライブラリ (`lifecycle-runtime-compose`、`lifecycle-viewmodel-compose`、`lifecycle-viewmodel-navigation3`) は、同じ安定版にそろえます。版は Lifecycle のリリースノートで確かめます。Navigation 3 が 1.2.0 のとき、公式の Navigation 3 のはじめかたのページの例は、`lifecycle-viewmodel-navigation3` に alpha の版を示していました。
