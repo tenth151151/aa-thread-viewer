@@ -13,6 +13,8 @@ import androidx.navigation3.ui.NavDisplay
 import io.github.tenth151151.aathreadviewer.boardlist.BoardListKey
 import io.github.tenth151151.aathreadviewer.boardlist.BoardListScreen
 import io.github.tenth151151.aathreadviewer.boardlist.BoardListViewModel
+import io.github.tenth151151.aathreadviewer.fontlicense.FontLicenseKey
+import io.github.tenth151151.aathreadviewer.fontlicense.FontLicenseScreen
 import io.github.tenth151151.aathreadviewer.thread.BoardThreadKey
 import io.github.tenth151151.aathreadviewer.thread.LocalDatKey
 import io.github.tenth151151.aathreadviewer.thread.ThreadScreen
@@ -53,11 +55,18 @@ fun AatvNavDisplay(modifier: Modifier = Modifier) {
                             // dat には決まった MIME タイプがなく、ファイルを渡すアプリによって値が変わるので、すべてのファイルを選べるようにする。
                             openDat.launch(arrayOf("*/*"))
                         },
+                        onOpenFontLicense = {
+                            // 画面の切り替えの途中もメニューの項目を押せるので、続けて押されても、フォントのライセンスを重ねて積まない。板の行との続けた押しも同じ。
+                            backStack.pushFontLicense()
+                        },
                         onOpenBoard = { url, displayName ->
-                            // 画面の切り替えの途中も板の行を押せるので、続けて押されても、スレッド一覧を重ねて積まない。
+                            // 画面の切り替えの途中も板の行を押せるので、続けて押されても、スレッド一覧を重ねて積まない。メニューの項目との続けた押しも同じ。
                             backStack.pushThreadList(ThreadListKey(url, displayName))
                         },
                     )
+                }
+                entry<FontLicenseKey> {
+                    FontLicenseScreen()
                 }
                 entry<ThreadListKey> { key ->
                     ThreadListScreen(

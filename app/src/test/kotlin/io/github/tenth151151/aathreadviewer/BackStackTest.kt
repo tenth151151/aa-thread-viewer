@@ -2,6 +2,7 @@ package io.github.tenth151151.aathreadviewer
 
 import androidx.navigation3.runtime.NavKey
 import io.github.tenth151151.aathreadviewer.boardlist.BoardListKey
+import io.github.tenth151151.aathreadviewer.fontlicense.FontLicenseKey
 import io.github.tenth151151.aathreadviewer.thread.BoardThreadKey
 import io.github.tenth151151.aathreadviewer.thread.LocalDatKey
 import io.github.tenth151151.aathreadviewer.threadlist.ThreadListKey
@@ -78,5 +79,45 @@ class BackStackTest {
 
         assertFalse(stack.pushThread(boardThread))
         assertEquals(listOf(BoardListKey, localDat), stack)
+    }
+
+    @Test
+    fun `板一覧が一番上のときはフォントのライセンスを積む`() {
+        val stack = mutableListOf<NavKey>(BoardListKey)
+
+        assertTrue(stack.pushFontLicense())
+        assertEquals(listOf(BoardListKey, FontLicenseKey), stack)
+    }
+
+    @Test
+    fun `一番上がフォントのライセンスのときは積まない`() {
+        val stack = mutableListOf<NavKey>(BoardListKey, FontLicenseKey)
+
+        assertFalse(stack.pushFontLicense())
+        assertEquals(listOf(BoardListKey, FontLicenseKey), stack)
+    }
+
+    @Test
+    fun `一番上が板一覧なら、下にフォントのライセンスがあっても積む`() {
+        val stack = mutableListOf<NavKey>(FontLicenseKey, BoardListKey)
+
+        assertTrue(stack.pushFontLicense())
+        assertEquals(listOf(FontLicenseKey, BoardListKey, FontLicenseKey), stack)
+    }
+
+    @Test
+    fun `一番上がフォントのライセンスのときはスレッド一覧を積まない`() {
+        val stack = mutableListOf<NavKey>(BoardListKey, FontLicenseKey)
+
+        assertFalse(stack.pushThreadList(boardA))
+        assertEquals(listOf(BoardListKey, FontLicenseKey), stack)
+    }
+
+    @Test
+    fun `一番上がスレッド一覧のときはフォントのライセンスを積まない`() {
+        val stack = mutableListOf<NavKey>(BoardListKey, boardA)
+
+        assertFalse(stack.pushFontLicense())
+        assertEquals(listOf(BoardListKey, boardA), stack)
     }
 }

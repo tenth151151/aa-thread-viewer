@@ -45,6 +45,8 @@
     <string name="thread_menu">メニュー</string>
     <string name="thread_menu_icon">⋮</string>
     <string name="thread_update">更新する</string>
+    <string name="thread_post_show_as_aa">AA の見せ方に切り替える</string>
+    <string name="thread_post_show_as_prose">文章の見せ方に切り替える</string>
     <string name="thread_untitled">タイトルなし</string>
     <string name="thread_save_failed">スレッドは取れましたが、保存できませんでした。</string>
     <string name="thread_post_header">%1$d  %2$s  %3$s</string>
@@ -63,4 +65,12 @@
     <string name="thread_list_response_count">%1$d レス</string>
     <string name="thread_list_past_log">過去ログ</string>
     <string name="thread_list_refresh_failed">取り直せませんでした。%1$s</string>
+
+    <string name="board_list_font_license">フォントのライセンス</string>
+    <string name="font_license_title">フォントのライセンス</string>
+    <string name="font_license_font_name">フォント: Textar Font ver.0.2</string>
+    <string name="font_license_font_origin">IPA P ゴシックフォント ver.3.02 を改変して作られたフォントです。</string>
+    <string name="font_license_license_name">ライセンス: IPA Font License Agreement v1.0</string>
+    <string name="font_license_distribution">配布元: https://yamacraft.github.io/textar-font/</string>
+    <string name="font_license_source">ソース: https://github.com/shiwano/textar-font</string>
 </resources>

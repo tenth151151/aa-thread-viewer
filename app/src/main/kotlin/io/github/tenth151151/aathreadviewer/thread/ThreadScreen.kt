@@ -1,5 +1,6 @@
 package io.github.tenth151151.aathreadviewer.thread
 
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,10 +36,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -255,6 +260,8 @@ private fun PostList(
     modifier: Modifier = Modifier,
 ) {
     val heading = headingText(uiState.heading)
+    // 切り替えたレスの番号は、LazyColumn の外に持つ。理由は ReadablePostItem のコメントを見る。
+    var toggledNumbers by rememberSaveable(stateSaver = toggledPostsSaver) { mutableStateOf(emptySet<Int>()) }
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = bottomInset + 16.dp),
@@ -268,7 +275,11 @@ private fun PostList(
             )
         }
         items(uiState.posts, key = { it.number }) { post ->
-            PostItem(post)
+            PostItem(
+                post = post,
+                toggled = post.number in toggledNumbers,
+                onToggle = { toggledNumbers = toggleNumber(toggledNumbers, post.number) },
+            )
         }
     }
 }
@@ -284,21 +295,68 @@ private fun headingText(heading: ThreadHeading): String =
 @Composable
 private fun PostItem(
     post: Post,
+    toggled: Boolean,
+    onToggle: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-        when (post) {
-            is Post.Readable -> {
-                Text(
-                    text = stringResource(R.string.thread_post_header, post.number, post.name, post.dateAndId),
-                    style = MaterialTheme.typography.labelMedium,
-                )
-                Text(text = post.body)
-            }
+    when (post) {
+        is Post.Readable -> {
+            ReadablePostItem(post, toggled, onToggle, modifier)
+        }
 
-            is Post.Unreadable -> {
+        is Post.Unreadable -> {
+            Column(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                 Text(text = stringResource(R.string.thread_unreadable_post, post.number))
             }
+        }
+    }
+}
+
+// AA の見せ方にするかは、本文からの自動の見分けを、長押しの切り替えが反転して決める。
+// 切り替えは、ビジネスロジックが読み書きしない UI 要素の状態なので、ViewModel には上げず、Composable に持つ。
+// 切り替えたかは、項目の中の rememberSaveable ではなく、PostList が LazyColumn の外に持つ。
+// 確かめた版 (Compose foundation 1.13.1、Android 17 のエミュレータ) では、切り替えを項目の中の rememberSaveable に持つと、
+// 切り替えたレスが画面の外にある間は、回転、ホームで裏に回す、プロセスの作り直しのどれでも、切り替えが消えた。
+// 画面の外にスクロールして戻しただけのときと、切り替えたレスが画面に出ているときは、消えなかった。
+// foundation のクラスの逆アセンブルでは、LazyColumn の保存の処理が、画面の外に出た項目のキーの状態を消す呼び出しを持っていた。
+// これが消えた原因かは、確かめていない (推測)。
+// 長押しは、レスの全体 (見出しの行と左右の余白を含む) で受ける。
+// 読み上げで、見出しと本文が別々の項目にならないように、子をまとめる (mergeDescendants)。
+@Composable
+private fun ReadablePostItem(
+    post: Post.Readable,
+    toggled: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val detectedAsAa = remember(post.body) { isAaPost(post.body) }
+    val asAa = showAsAa(detectedAsAa = detectedAsAa, toggled = toggled)
+    val haptic = LocalHapticFeedback.current
+    val toggle by rememberUpdatedState {
+        onToggle()
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+    }
+    val longClickLabel = stringResource(if (asAa) R.string.thread_post_show_as_prose else R.string.thread_post_show_as_aa)
+    Column(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .pointerInput(Unit) { detectTapGestures(onLongPress = { toggle() }) }
+                .semantics(mergeDescendants = true) {
+                    onLongClick(label = longClickLabel) {
+                        toggle()
+                        true
+                    }
+                }.padding(horizontal = 16.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.thread_post_header, post.number, post.name, post.dateAndId),
+            style = MaterialTheme.typography.labelMedium,
+        )
+        if (asAa) {
+            AaBody(body = post.body)
+        } else {
+            Text(text = post.body)
         }
     }
 }

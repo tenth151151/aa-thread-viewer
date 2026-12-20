@@ -51,6 +51,7 @@ import io.github.tenth151151.aathreadviewer.ui.theme.AAThreadViewerTheme
 fun BoardListScreen(
     viewModel: BoardListViewModel,
     onOpenDat: () -> Unit,
+    onOpenFontLicense: () -> Unit,
     onOpenBoard: (url: String, displayName: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -68,6 +69,7 @@ fun BoardListScreen(
         onCloseDeleteDialog = viewModel::closeDeleteDialog,
         onDeleteBoard = viewModel::deleteBoard,
         onOpenDat = onOpenDat,
+        onOpenFontLicense = onOpenFontLicense,
         onOpenBoard = onOpenBoard,
         modifier = modifier,
     )
@@ -87,6 +89,7 @@ fun BoardListContent(
     onCloseDeleteDialog: () -> Unit,
     onDeleteBoard: (Boolean) -> Unit,
     onOpenDat: () -> Unit,
+    onOpenFontLicense: () -> Unit,
     onOpenBoard: (url: String, displayName: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -95,7 +98,7 @@ fun BoardListContent(
         topBar = {
             TopAppBar(
                 title = { Text(text = stringResource(R.string.app_name)) },
-                actions = { OverflowMenu(onOpenDat = onOpenDat) },
+                actions = { OverflowMenu(onOpenDat = onOpenDat, onOpenFontLicense = onOpenFontLicense) },
             )
         },
         floatingActionButton = {
@@ -148,7 +151,10 @@ fun BoardListContent(
 }
 
 @Composable
-private fun OverflowMenu(onOpenDat: () -> Unit) {
+private fun OverflowMenu(
+    onOpenDat: () -> Unit,
+    onOpenFontLicense: () -> Unit,
+) {
     // 開け閉めは UI 要素の状態なので、Composable に持つ。
     var expanded by rememberSaveable { mutableStateOf(false) }
     Box {
@@ -165,6 +171,13 @@ private fun OverflowMenu(onOpenDat: () -> Unit) {
                 onClick = {
                     expanded = false
                     onOpenDat()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(text = stringResource(R.string.board_list_font_license)) },
+                onClick = {
+                    expanded = false
+                    onOpenFontLicense()
                 },
             )
         }
@@ -454,6 +467,7 @@ private fun BoardListContentPreview() {
             onCloseDeleteDialog = {},
             onDeleteBoard = {},
             onOpenDat = {},
+            onOpenFontLicense = {},
             onOpenBoard = { _, _ -> },
         )
     }
@@ -475,6 +489,7 @@ private fun BoardListContentEmptyPreview() {
             onCloseDeleteDialog = {},
             onDeleteBoard = {},
             onOpenDat = {},
+            onOpenFontLicense = {},
             onOpenBoard = { _, _ -> },
         )
     }
@@ -496,6 +511,7 @@ private fun BoardListContentLoadingPreview() {
             onCloseDeleteDialog = {},
             onDeleteBoard = {},
             onOpenDat = {},
+            onOpenFontLicense = {},
             onOpenBoard = { _, _ -> },
         )
     }
@@ -517,6 +533,7 @@ private fun BoardListContentLoadFailedPreview() {
             onCloseDeleteDialog = {},
             onDeleteBoard = {},
             onOpenDat = {},
+            onOpenFontLicense = {},
             onOpenBoard = { _, _ -> },
         )
     }
@@ -542,6 +559,7 @@ private fun BoardListContentAddingPreview() {
             onCloseDeleteDialog = {},
             onDeleteBoard = {},
             onOpenDat = {},
+            onOpenFontLicense = {},
             onOpenBoard = { _, _ -> },
         )
     }
@@ -567,6 +585,7 @@ private fun BoardListContentAddFailedPreview() {
             onCloseDeleteDialog = {},
             onDeleteBoard = {},
             onOpenDat = {},
+            onOpenFontLicense = {},
             onOpenBoard = { _, _ -> },
         )
     }
@@ -592,6 +611,7 @@ private fun BoardListContentRenamingPreview() {
             onCloseDeleteDialog = {},
             onDeleteBoard = {},
             onOpenDat = {},
+            onOpenFontLicense = {},
             onOpenBoard = { _, _ -> },
         )
     }
@@ -622,6 +642,7 @@ private fun BoardListContentRenameFailedPreview() {
             onCloseDeleteDialog = {},
             onDeleteBoard = {},
             onOpenDat = {},
+            onOpenFontLicense = {},
             onOpenBoard = { _, _ -> },
         )
     }
@@ -647,6 +668,7 @@ private fun BoardListContentRenameSavingPreview() {
             onCloseDeleteDialog = {},
             onDeleteBoard = {},
             onOpenDat = {},
+            onOpenFontLicense = {},
             onOpenBoard = { _, _ -> },
         )
     }
@@ -672,6 +694,7 @@ private fun BoardListContentDeletingPreview() {
             onCloseDeleteDialog = {},
             onDeleteBoard = {},
             onOpenDat = {},
+            onOpenFontLicense = {},
             onOpenBoard = { _, _ -> },
         )
     }
@@ -697,6 +720,7 @@ private fun BoardListContentDeleteInProgressPreview() {
             onCloseDeleteDialog = {},
             onDeleteBoard = {},
             onOpenDat = {},
+            onOpenFontLicense = {},
             onOpenBoard = { _, _ -> },
         )
     }
@@ -722,6 +746,7 @@ private fun BoardListContentDeleteFailedPreview() {
             onCloseDeleteDialog = {},
             onDeleteBoard = {},
             onOpenDat = {},
+            onOpenFontLicense = {},
             onOpenBoard = { _, _ -> },
         )
     }
@@ -752,6 +777,7 @@ private fun BoardListContentDataNotDeletedPreview() {
             onCloseDeleteDialog = {},
             onDeleteBoard = {},
             onOpenDat = {},
+            onOpenFontLicense = {},
             onOpenBoard = { _, _ -> },
         )
     }
