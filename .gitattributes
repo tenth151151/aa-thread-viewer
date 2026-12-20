@@ -10,3 +10,5 @@ gradlew text eol=lf
 *.ps1 text eol=crlf
 # versions.properties は Dockerfile と CI が grep / cut で読むので、CRLF だと値の末尾に \r が付いて壊れる。LF に固定する。
 versions.properties text eol=lf
+# IPA フォントライセンスの写しは、1 バイトも変えずに同梱する (BOM 付き UTF-8、CRLF)。text=auto だと LF に変わるので、変換しない。
+app/src/main/res/raw/ipa_font_license_agreement_v1_0.txt -text
