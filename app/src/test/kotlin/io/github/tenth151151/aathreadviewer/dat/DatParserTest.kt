@@ -547,8 +547,10 @@ class DatParserTest {
         assertEquals(">>1", posts[2].body)
     }
 
-    /** 読んだ文字数を数える、終わりのない [Reader]。 */
-    private class EndlessReader : Reader() {
+    /** 読んだ文字数を数える、終わりのない [Reader]。最初の読み込みで [prefix] を返し、そのあとは `a` を返し続ける。 */
+    private class EndlessReader(
+        private var prefix: String = "",
+    ) : Reader() {
         var totalRead = 0L
 
         override fun read(
@@ -556,6 +558,13 @@ class DatParserTest {
             off: Int,
             len: Int,
         ): Int {
+            if (prefix.isNotEmpty()) {
+                val count = minOf(len, prefix.length)
+                prefix.toCharArray(cbuf, off, 0, count)
+                prefix = prefix.substring(count)
+                totalRead += count
+                return count
+            }
             cbuf.fill('a', off, off + len)
             totalRead += len
             return len
@@ -613,5 +622,81 @@ class DatParserTest {
         assertThrows(LineTooLongException::class.java) {
             DatParser.parse(StringReader("a".repeat(1024 * 1024 + 1)))
         }
+    }
+
+    private fun titleOf(text: String): String? = DatParser.parseTitle(StringReader(text))
+
+    @Test
+    fun `タイトルだけを取る関数は、1行目の5つ目の欄を、タグを外し文字参照を戻して返す`() {
+        assertEquals("a & b", titleOf("n<>m<>d<>body<>a &amp; <b>b</b>\nx<>x<>x<>x<>other\n"))
+    }
+
+    @Test
+    fun `タイトルだけを取る関数は、行末のCRを外し、読み込みの境目が分かれても同じタイトルを返す`() {
+        for (chunkSize in 1..4) {
+            assertEquals("chunkSize=$chunkSize", "T", DatParser.parseTitle(ChunkedReader("n<>m<>d<>b<>T\r\nz\n", chunkSize)))
+        }
+    }
+
+    @Test
+    fun `タイトルだけを取る関数は、欄がないとき、空白だけのとき、空の入力のときにnullを返す`() {
+        assertNull(titleOf("n<>m<>d<>b\n"))
+        assertNull(titleOf("n<>m<>d<>b<>   \n"))
+        assertNull(titleOf("n<>m<>d<>b<>&#32;<b></b>\n"))
+        assertNull(titleOf("\nn<>m<>d<>b<>T\n"))
+        assertNull(titleOf(""))
+    }
+
+    @Test
+    fun `タイトルだけを取る関数は、改行で終わらない1行目からもタイトルを取る`() {
+        assertEquals("T", titleOf("n<>m<>d<>b<>T"))
+    }
+
+    @Test
+    fun `タイトルだけを取る関数は、同じ入力で解析したタイトルと同じものを返す`() {
+        val texts =
+            listOf(
+                "n<>m<>d<>b<>T\nn<>m<>d<>b<>U\n",
+                "n<>m<>d<>b<> a &lt; b \n",
+                "n<>m<>d<>b<>\n",
+                "n<>m<>d<>b\nn<>m<>d<>b<>U\n",
+                "",
+                "\n\n",
+            )
+        for (text in texts) {
+            assertEquals(text, DatParser.parse(StringReader(text)).title, titleOf(text))
+        }
+    }
+
+    @Test
+    fun `タイトルだけを取る関数は、1行目が上限を超えたら例外にし、ちょうどなら読める`() {
+        assertThrows(LineTooLongException::class.java) {
+            DatParser.parseTitle(StringReader("a".repeat(21) + "\n"), maxLineLength = 20)
+        }
+        assertThrows(LineTooLongException::class.java) {
+            DatParser.parseTitle(StringReader("a".repeat(21)), maxLineLength = 20)
+        }
+        assertNull(DatParser.parseTitle(StringReader("a".repeat(20)), maxLineLength = 20))
+    }
+
+    @Test
+    fun `タイトルだけを取る関数は、2行目以降を解析せず、上限を超える2行目があってもタイトルを返す`() {
+        assertEquals("T", DatParser.parseTitle(ChunkedReader("n<>m<>d<>b<>T\n" + "a".repeat(100), 5), maxLineLength = 20))
+    }
+
+    @Test
+    fun `タイトルだけを取る関数は、1行目が終わったら読むのをやめる`() {
+        val reader = EndlessReader("n<>m<>d<>b<>T\n")
+
+        assertEquals("T", DatParser.parseTitle(reader))
+        assertTrue(reader.totalRead <= 8 * 1024)
+    }
+
+    @Test
+    fun `タイトルだけを取る関数は、終わりのない1行目を上限で読むのをやめる`() {
+        val reader = EndlessReader()
+
+        assertThrows(LineTooLongException::class.java) { DatParser.parseTitle(reader, maxLineLength = 20) }
+        assertTrue(reader.totalRead <= 8 * 1024)
     }
 }

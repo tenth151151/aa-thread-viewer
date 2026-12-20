@@ -32,30 +32,44 @@ object DatParser {
             lineCount++
             if (line.isBlank()) {
                 pendingBlankLines++
-                return@forEachLine
+                return@forEachLine true
             }
             repeat(pendingBlankLines) { posts.add(Post.Unreadable(posts.size + 1)) }
             pendingBlankLines = 0
             val fields = line.split(SEPARATOR)
             if (lineCount == 1) {
-                // 空白だけかは、タグを外して文字参照を戻したあとで判定する。
-                title =
-                    fields
-                        .getOrNull(TITLE_INDEX)
-                        ?.let { unescape(stripTags(it)) }
-                        ?.takeIf { it.isNotBlank() }
+                title = titleOf(fields)
             }
             posts.add(toPost(posts.size + 1, fields))
+            true
         }
         return DatThread(title = title, posts = posts)
     }
 
+    /**
+     * [reader] の 1 行目だけを読み、タイトルを返す。2 行目より後ろは読まず、解析しない。[reader] は閉じない。
+     * タイトルの取り方は [parse] の [DatThread.title] と同じで、取れないとき (欄がない、空白だけ、空の入力) は null を返す。
+     * 1 行目が [maxLineLength] 文字を超えたら、それ以上読まずに [LineTooLongException] を投げる。
+     */
+    fun parseTitle(
+        reader: Reader,
+        maxLineLength: Int = MAX_LINE_LENGTH,
+    ): String? {
+        var title: String? = null
+        forEachLine(reader, maxLineLength) { line ->
+            title = titleOf(line.split(SEPARATOR))
+            false
+        }
+        return title
+    }
+
     // 行は \n だけで分け、欄の中の \r では分けない。行末の \r は外す。
     // BufferedReader.readLine は単独の \r でも行を分けるので使わない。
+    // onLine が false を返したら、それ以上読まずに終わる。
     private fun forEachLine(
         reader: Reader,
         maxLineLength: Int,
-        onLine: (String) -> Unit,
+        onLine: (String) -> Boolean,
     ) {
         val buffer = CharArray(READ_BUFFER_SIZE)
         val line = StringBuilder()
@@ -68,10 +82,11 @@ object DatParser {
             if (line.length > maxLineLength) throw LineTooLongException("1 行が $maxLineLength 文字を超えています。")
         }
 
-        fun emit() {
+        fun emit(): Boolean {
             if (line.endsWith('\r')) line.setLength(line.length - 1)
-            onLine(line.toString())
+            val next = onLine(line.toString())
             line.setLength(0)
+            return next
         }
         while (true) {
             val read = reader.read(buffer)
@@ -80,7 +95,7 @@ object DatParser {
             for (i in 0 until read) {
                 if (buffer[i] == '\n') {
                     append(start, i)
-                    emit()
+                    if (!emit()) return
                     start = i + 1
                 }
             }
@@ -89,6 +104,13 @@ object DatParser {
         // 最後の \n のあとの文字列も、1 行として扱う。\n で終わるときは空になり、空白だけの行として捨てられる。
         emit()
     }
+
+    // 空白だけかは、タグを外して文字参照を戻したあとで判定する。
+    private fun titleOf(fields: List<String>): String? =
+        fields
+            .getOrNull(TITLE_INDEX)
+            ?.let { unescape(stripTags(it)) }
+            ?.takeIf { it.isNotBlank() }
 
     private fun toPost(
         number: Int,
