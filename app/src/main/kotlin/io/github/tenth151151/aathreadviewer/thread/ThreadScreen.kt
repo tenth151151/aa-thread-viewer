@@ -130,6 +130,7 @@ fun ThreadContent(
     modifier: Modifier = Modifier,
 ) {
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+    val aaState = rememberPrototypeAaState()
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         snackbarHost = snackbarHost,
@@ -137,7 +138,10 @@ fun ThreadContent(
         topBar = {
             TopAppBar(
                 title = { barHeading(uiState)?.let { Text(text = headingText(it), maxLines = 1, overflow = TextOverflow.Ellipsis) } },
-                actions = { if (canUpdate) OverflowMenu(onUpdate = onUpdate) },
+                actions = {
+                    TextButton(onClick = { aaState.panelOpen = !aaState.panelOpen }) { Text(text = "試") }
+                    if (canUpdate) OverflowMenu(onUpdate = onUpdate)
+                },
                 scrollBehavior = scrollBehavior,
             )
         },
@@ -166,8 +170,13 @@ fun ThreadContent(
                 }
 
                 is ThreadUiState.Success -> {
-                    UpdateBox(canUpdate = canUpdate, isUpdating = uiState.isUpdating, onUpdate = onUpdate) {
-                        PostList(uiState, bottomInset = bottomInset)
+                    Column {
+                        if (aaState.panelOpen) PrototypeAaPanel(aaState)
+                        Box(modifier = Modifier.weight(1f)) {
+                            UpdateBox(canUpdate = canUpdate, isUpdating = uiState.isUpdating, onUpdate = onUpdate) {
+                                PostList(uiState, aaState, bottomInset = bottomInset)
+                            }
+                        }
                     }
                 }
             }
@@ -251,6 +260,7 @@ private fun MessageList(
 @Composable
 private fun PostList(
     uiState: ThreadUiState.Success,
+    aaState: PrototypeAaState,
     bottomInset: Dp,
     modifier: Modifier = Modifier,
 ) {
@@ -268,7 +278,7 @@ private fun PostList(
             )
         }
         items(uiState.posts, key = { it.number }) { post ->
-            PostItem(post)
+            PostItem(post, aaState)
         }
     }
 }
@@ -284,6 +294,7 @@ private fun headingText(heading: ThreadHeading): String =
 @Composable
 private fun PostItem(
     post: Post,
+    aaState: PrototypeAaState,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
@@ -293,7 +304,7 @@ private fun PostItem(
                     text = stringResource(R.string.thread_post_header, post.number, post.name, post.dateAndId),
                     style = MaterialTheme.typography.labelMedium,
                 )
-                Text(text = post.body)
+                PrototypeAaPostBody(post = post, state = aaState)
             }
 
             is Post.Unreadable -> {
