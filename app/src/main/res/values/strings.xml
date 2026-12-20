@@ -45,6 +45,8 @@
     <string name="thread_menu">メニュー</string>
     <string name="thread_menu_icon">⋮</string>
     <string name="thread_update">更新する</string>
+    <string name="thread_post_show_as_aa">AA の見せ方に切り替える</string>
+    <string name="thread_post_show_as_prose">文章の見せ方に切り替える</string>
     <string name="thread_untitled">タイトルなし</string>
     <string name="thread_save_failed">スレッドは取れましたが、保存できませんでした。</string>
     <string name="thread_post_header">%1$d  %2$s  %3$s</string>
