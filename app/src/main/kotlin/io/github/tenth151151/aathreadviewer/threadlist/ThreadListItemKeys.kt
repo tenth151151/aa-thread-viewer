@@ -26,3 +26,9 @@ fun threadItemKeys(threads: List<SubjectEntry>): List<String> {
         candidate
     }
 }
+
+/**
+ * 過去ログの項目の key。現行のスレッドの項目 (`thread:` で始まる) とは、先頭が違うので重ならない。
+ * 過去ログのキーは、保存した dat のファイル名なので、同じキーが 2 つ出ることはない。
+ */
+fun pastLogItemKey(key: String): String = "pastlog:$key"

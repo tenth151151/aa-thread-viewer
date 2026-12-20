@@ -86,4 +86,36 @@ class ThreadListUiStateTest {
         assertEquals(LoadedBody.Empty, ThreadListUiState.Loaded(emptyList(), saveFailed = true).body)
         assertNull(ThreadListUiState.Loaded(threads, saveFailed = true).snackbarRefreshFailure)
     }
+
+    private val pastLogs = listOf(PastLogItem("1600000001", "過去"))
+
+    @Test
+    fun `一覧が空でも、過去ログがあるときは、一覧を出す`() {
+        assertEquals(LoadedBody.Threads, ThreadListUiState.Loaded(emptyList(), pastLogs = pastLogs).body)
+    }
+
+    @Test
+    fun `一覧が空で過去ログがあるときの取り直しの失敗は、画面の中ではなく Snackbar で出す`() {
+        val loaded = ThreadListUiState.Loaded(emptyList(), pastLogs = pastLogs, refreshFailure = ThreadListFailure.FetchFailed)
+
+        assertEquals(LoadedBody.Threads, loaded.body)
+        assertEquals(ThreadListFailure.FetchFailed, loaded.snackbarRefreshFailure)
+    }
+
+    @Test
+    fun `一覧と過去ログのどちらもないときは、これまでどおり空の文と失敗の文を出す`() {
+        assertEquals(LoadedBody.Empty, ThreadListUiState.Loaded(emptyList(), pastLogs = emptyList()).body)
+        assertEquals(
+            LoadedBody.RefreshFailed(ThreadListFailure.TooLarge),
+            ThreadListUiState.Loaded(emptyList(), refreshFailure = ThreadListFailure.TooLarge).body,
+        )
+    }
+
+    @Test
+    fun `最初の取得の失敗は、取り直しの失敗とは別に持ち、Snackbar の取り直しの失敗には入らない`() {
+        val loaded = ThreadListUiState.Loaded(emptyList(), pastLogs = pastLogs, loadFailure = ThreadListFailure.FetchFailed)
+
+        assertEquals(LoadedBody.Threads, loaded.body)
+        assertNull(loaded.snackbarRefreshFailure)
+    }
 }

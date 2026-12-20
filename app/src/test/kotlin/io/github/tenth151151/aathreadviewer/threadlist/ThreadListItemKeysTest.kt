@@ -43,4 +43,14 @@ class ThreadListItemKeysTest {
 
         assertEquals(keys.size, keys.toSet().size)
     }
+
+    @Test
+    fun `過去ログの key は、キーごとに別で、現行のスレッドの key とも、メッセージの key とも重ならない`() {
+        val threadKeys = threadItemKeys(listOf(entry("1"), entry("1"), entry("#1"), entry("pastlog:1")))
+        val pastLogKeys = listOf("1", "01", "pastlog:1").map { pastLogItemKey(it) }
+
+        assertEquals(listOf("pastlog:1", "pastlog:01", "pastlog:pastlog:1"), pastLogKeys)
+        assertEquals(pastLogKeys.size, pastLogKeys.toSet().size)
+        assertTrue((threadKeys + MESSAGE_ITEM_KEY).none { it in pastLogKeys })
+    }
 }

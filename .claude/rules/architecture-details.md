@@ -30,7 +30,8 @@ paths:
 ### UI state の公開
 
 - 今の `BoardListViewModel` は、データ層の `Flow` (板の一覧。`BoardRepository.observeBoards()`) を `init` で集めて `MutableStateFlow` に書き、`asStateFlow()` で公開していて、`.claude/rules/architecture.md` の「画面の設計」の節の、`stateIn` で公開する決まりに合わせていません。合わせるかどうかは、別に決めます。
-- 例は `ThreadListViewModel` です。読み込みと取り直しの結果を持つ中の状態 (`MutableStateFlow`) と、保存済みのスレッドのキーの集合の `Flow` を `combine` でまとめ、`stateIn` で公開します。読み込みと取り直しの処理は、中の状態を読み書きします。中の状態と `combine` でまとめる形は、公式のページ (UI layer、State holders and UI state、Architecture recommendations、Flow のテスト、StateFlow と SharedFlow のページ) には見つかりませんでした。
+- 例は `ThreadListViewModel` です。読み込みと取り直しの結果を持つ中の状態 (`MutableStateFlow`) と、保存済みのスレッドのキーの集合の `Flow` を `combine` でまとめ、`stateIn` で公開します。読み込みと取り直しの処理は、中の状態を読み書きします。一覧を取れたときは、過去ログ (保存済みの dat のうち、その一覧にないもの) が分かってから、一覧と過去ログを 1 回で中の状態に書き、分かるまでは、読み込み中か、前の一覧と過去ログを取り直しの途中のまま出します。中の状態と `combine` でまとめる形は、公式のページ (UI layer、State holders and UI state、Architecture recommendations、Flow のテスト、StateFlow と SharedFlow のページ) には見つかりませんでした。
+- 過去ログの集め直し: 集めている間は、保存済みのキーが変わるたびと、一覧を中の状態に書くたびに、過去ログを集め直すかを見直します。見直しは `stateIn` の上流の中で動くので、集める側がいない間は止まり、集め始めたときに今の保存済みのキーで見直します。見直しでは、今の過去ログを作る前に見えていた保存済みのキーの集合と、今の集合を比べ、現行の一覧のキーを除いた差が同じなら、dat を読み直しません (現行の一覧にあるスレッドの dat を保存しただけのとき)。違うときは、最後に読めた一覧のキーで集め直し、結果を今の値の過去ログだけに重ねます。出ている一覧と過去ログは消さず、取り直しの途中か、失敗の理由か、保存できなかった知らせかも変えません。集めている間に一覧が書き換わったときは、結果を捨て、書き換えのあとの見直しに任せます。
 
 ### 知らせ
 
