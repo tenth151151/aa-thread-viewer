@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -62,6 +63,7 @@ fun ThreadListScreen(
         uiState = uiState,
         snackbarHostState = snackbarHostState,
         onRefreshFailureShown = viewModel::refreshFailureShown,
+        onLoadFailureShown = viewModel::loadFailureShown,
         onSaveFailedShown = viewModel::saveFailedShown,
     )
     ThreadListContent(
@@ -116,19 +118,22 @@ fun ThreadListContent(
     }
 }
 
-// 一覧があるときの取り直しの失敗と、保存できなかったことは、Snackbar で出す。出し終えたら ViewModel に知らせて、UI state から消してもらう。
-// 一覧が空のときの取り直しの失敗は、画面の中に出す (ThreadListUiState.Loaded.body) ので、ここでは出さない。
-// 2 つが同時に立っているときは、SnackbarHostState が順に出す。
+// 一覧か過去ログがあるときの取り直しの失敗と、最初の取得の失敗 (過去ログだけを出しているとき)、保存できなかったことは、Snackbar で出す。出し終えたら ViewModel に知らせて、UI state から消してもらう。
+// 一覧も過去ログもないときの取り直しの失敗は、画面の中に出す (ThreadListUiState.Loaded.body) ので、ここでは出さない。
+// 最初の取得の失敗の文は、取り直しの失敗の文と違い、「取り直せませんでした。」を付けない。
+// 複数が同時に立っているときは、SnackbarHostState が順に出す。
 @Composable
 private fun NoticeEffects(
     uiState: ThreadListUiState,
     snackbarHostState: SnackbarHostState,
     onRefreshFailureShown: () -> Unit,
+    onLoadFailureShown: () -> Unit,
     onSaveFailedShown: () -> Unit,
 ) {
     val loaded = uiState as? ThreadListUiState.Loaded
     val saveFailed = loaded?.saveFailed == true
     val refreshFailure = loaded?.snackbarRefreshFailure
+    val loadFailure = loaded?.loadFailure
     val saveFailedMessage = stringResource(R.string.thread_list_save_failed)
     val refreshFailedMessage =
         refreshFailure?.let {
@@ -137,7 +142,9 @@ private fun NoticeEffects(
                 stringResource(failureMessage(it)),
             )
         }
+    val loadFailedMessage = loadFailure?.let { stringResource(failureMessage(it)) }
     val currentOnRefreshFailureShown by rememberUpdatedState(onRefreshFailureShown)
+    val currentOnLoadFailureShown by rememberUpdatedState(onLoadFailureShown)
     val currentOnSaveFailedShown by rememberUpdatedState(onSaveFailedShown)
     LaunchedEffect(saveFailed) {
         if (saveFailed) {
@@ -149,6 +156,12 @@ private fun NoticeEffects(
         if (refreshFailedMessage != null) {
             snackbarHostState.showSnackbar(refreshFailedMessage)
             currentOnRefreshFailureShown()
+        }
+    }
+    LaunchedEffect(loadFailure) {
+        if (loadFailedMessage != null) {
+            snackbarHostState.showSnackbar(loadFailedMessage)
+            currentOnLoadFailureShown()
         }
     }
 }
@@ -218,7 +231,12 @@ private fun LoadedBodyView(
 ) {
     when (val body = uiState.body) {
         LoadedBody.Threads -> {
-            ThreadList(threads = uiState.threads, savedThreadKeys = uiState.savedThreadKeys, onOpenThread = onOpenThread)
+            ThreadList(
+                threads = uiState.threads,
+                pastLogs = uiState.pastLogs,
+                savedThreadKeys = uiState.savedThreadKeys,
+                onOpenThread = onOpenThread,
+            )
         }
 
         LoadedBody.Empty -> {
@@ -241,6 +259,7 @@ private fun LoadedBodyView(
 @Composable
 private fun ThreadList(
     threads: List<SubjectEntry>,
+    pastLogs: List<PastLogItem>,
     savedThreadKeys: Set<String>,
     onOpenThread: (threadKey: String) -> Unit,
 ) {
@@ -250,14 +269,29 @@ private fun ThreadList(
     ) {
         val keys = threadItemKeys(threads)
         itemsIndexed(threads, key = { index, _ -> keys[index] }) { _, thread ->
-            ThreadRow(thread = thread, isSaved = thread.key in savedThreadKeys, onClick = { onOpenThread(thread.key) })
+            ThreadRow(
+                title = thread.title,
+                trailing = stringResource(R.string.thread_list_response_count, thread.responseCount),
+                isSaved = thread.key in savedThreadKeys,
+                onClick = { onOpenThread(thread.key) },
+            )
+        }
+        // 過去ログは保存した dat なので、保存済みの印はいつも付ける。
+        items(pastLogs, key = { pastLogItemKey(it.key) }) { pastLog ->
+            ThreadRow(
+                title = pastLog.title,
+                trailing = stringResource(R.string.thread_list_past_log),
+                isSaved = true,
+                onClick = { onOpenThread(pastLog.key) },
+            )
         }
     }
 }
 
 @Composable
 private fun ThreadRow(
-    thread: SubjectEntry,
+    title: String,
+    trailing: String,
     isSaved: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -281,13 +315,13 @@ private fun ThreadRow(
                 },
         )
         Text(
-            text = thread.title,
+            text = title,
             style = MaterialTheme.typography.bodyLarge,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        Text(text = stringResource(R.string.thread_list_response_count, thread.responseCount), style = MaterialTheme.typography.bodySmall)
+        Text(text = trailing, style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -315,6 +349,26 @@ private fun PreviewContent(uiState: ThreadListUiState) {
 @Composable
 private fun ThreadListContentPreview() {
     PreviewContent(ThreadListUiState.Loaded(previewThreads, savedThreadKeys = setOf("1700000001", "1700000003")))
+}
+
+private val previewPastLogs =
+    listOf(
+        PastLogItem("1600000002", "Sample past log 2"),
+        PastLogItem("1600000001", "1600000001.dat"),
+    )
+
+@Preview(showBackground = true)
+@Composable
+private fun ThreadListContentPastLogsPreview() {
+    PreviewContent(ThreadListUiState.Loaded(previewThreads, pastLogs = previewPastLogs))
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun ThreadListContentPastLogsOnlyPreview() {
+    PreviewContent(
+        ThreadListUiState.Loaded(emptyList(), pastLogs = previewPastLogs, loadFailure = ThreadListFailure.FetchFailed),
+    )
 }
 
 @Preview(showBackground = true)

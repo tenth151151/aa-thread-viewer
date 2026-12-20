@@ -61,5 +61,6 @@
     <string name="thread_list_refresh">取り直す</string>
     <string name="thread_list_empty">スレッドがありません。</string>
     <string name="thread_list_response_count">%1$d レス</string>
+    <string name="thread_list_past_log">過去ログ</string>
     <string name="thread_list_refresh_failed">取り直せませんでした。%1$s</string>
 </resources>

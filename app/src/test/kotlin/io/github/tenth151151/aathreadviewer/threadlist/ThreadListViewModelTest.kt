@@ -2,6 +2,7 @@ package io.github.tenth151151.aathreadviewer.threadlist
 
 import io.github.tenth151151.aathreadviewer.dat.SubjectEntry
 import io.github.tenth151151.aathreadviewer.data.FakeThreadListRepository
+import io.github.tenth151151.aathreadviewer.data.PastLog
 import io.github.tenth151151.aathreadviewer.data.ThreadListFailure
 import io.github.tenth151151.aathreadviewer.data.ThreadListResult
 import kotlinx.coroutines.Dispatchers
@@ -10,6 +11,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
@@ -526,5 +528,641 @@ class ThreadListViewModelTest {
             runCurrent()
 
             assertEquals(ThreadListUiState.LoadFailed(ThreadListFailure.FetchFailed), viewModel.uiState.value)
+        }
+
+    private val past1 = PastLog("1", "過去 1")
+    private val past9 = PastLog("9", null)
+    private val items1 = PastLogItem("1", "過去 1")
+    private val items9 = PastLogItem("9", "9.dat")
+
+    // 最初の読み込みを終え、過去ログを求める呼び出しが、まだ待たされている状態の ViewModel を返す。
+    private fun TestScope.loadAndComplete(
+        repository: FakeThreadListRepository,
+        result: ThreadListResult,
+    ): ThreadListViewModel {
+        val viewModel = newViewModel(repository)
+        advanceUntilIdle()
+        repository.loads
+            .single()
+            .result
+            .complete(result)
+        advanceUntilIdle()
+        return viewModel
+    }
+
+    @Test
+    fun `読み込めたとき、現行にない過去ログを、一覧と一緒に出し、タイトルがなければ キー と dat にする`() =
+        runViewModelTest {
+            val repository = FakeThreadListRepository()
+            repository.setPastLogs(boardUrl, listOf(past9, past1, PastLog("2", "現行")))
+
+            val viewModel = loadAndComplete(repository, ThreadListResult.Loaded(listOf(SubjectEntry("2", "現行", 3))))
+
+            assertEquals(
+                ThreadListUiState.Loaded(listOf(SubjectEntry("2", "現行", 3)), pastLogs = listOf(items9, items1)),
+                viewModel.uiState.value,
+            )
+            assertEquals(listOf(boardUrl to setOf("2")), repository.pastLogRequests)
+        }
+
+    @Test
+    fun `過去ログが分かるまでは、一覧を出さず、読み込み中のままにする`() =
+        runViewModelTest {
+            val repository = FakeThreadListRepository()
+            repository.setPastLogs(boardUrl, listOf(past1))
+            val release = repository.holdPastLogs()
+            val viewModel = loadAndComplete(repository, ThreadListResult.Loaded(emptyList()))
+
+            assertEquals(ThreadListUiState.Loading, viewModel.uiState.value)
+            release.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(ThreadListUiState.Loaded(emptyList(), pastLogs = listOf(items1)), viewModel.uiState.value)
+        }
+
+    @Test
+    fun `過去ログが分かるまでは、失敗を出さず、読み込み中のままにする`() =
+        runViewModelTest {
+            val repository = FakeThreadListRepository()
+            repository.setPastLogs(boardUrl, listOf(past1))
+            val release = repository.holdPastLogs()
+            val viewModel = loadAndComplete(repository, ThreadListResult.Failed(ThreadListFailure.FetchFailed))
+
+            assertEquals(ThreadListUiState.Loading, viewModel.uiState.value)
+            release.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(
+                ThreadListUiState.Loaded(emptyList(), pastLogs = listOf(items1), loadFailure = ThreadListFailure.FetchFailed),
+                viewModel.uiState.value,
+            )
+        }
+
+    @Test
+    fun `最初の読み込みに失敗しても、過去ログがあるときは、過去ログだけの一覧と、最初の失敗の理由を出す`() =
+        runViewModelTest {
+            val repository = FakeThreadListRepository()
+            repository.setPastLogs(boardUrl, listOf(past9, past1))
+
+            val viewModel = loadAndComplete(repository, ThreadListResult.Failed(ThreadListFailure.Unreadable))
+
+            assertEquals(
+                ThreadListUiState.Loaded(emptyList(), pastLogs = listOf(items9, items1), loadFailure = ThreadListFailure.Unreadable),
+                viewModel.uiState.value,
+            )
+            assertEquals(listOf(boardUrl to emptySet<String>()), repository.pastLogRequests)
+        }
+
+    @Test
+    fun `最初の読み込みに失敗して過去ログもないときは、これまでどおり失敗だけを出す`() =
+        runViewModelTest {
+            val repository = FakeThreadListRepository()
+
+            val viewModel = loadAndComplete(repository, ThreadListResult.Failed(ThreadListFailure.FetchFailed))
+
+            assertEquals(ThreadListUiState.LoadFailed(ThreadListFailure.FetchFailed), viewModel.uiState.value)
+        }
+
+    @Test
+    fun `一覧が空でも、過去ログがあれば出す`() =
+        runViewModelTest {
+            val repository = FakeThreadListRepository()
+            repository.setPastLogs(boardUrl, listOf(past1))
+
+            val viewModel = loadAndComplete(repository, ThreadListResult.Loaded(emptyList()))
+
+            assertEquals(ThreadListUiState.Loaded(emptyList(), pastLogs = listOf(items1)), viewModel.uiState.value)
+        }
+
+    @Test
+    fun `保存済みのスレッドのキーは、過去ログがあるときも出す`() =
+        runViewModelTest {
+            val repository = FakeThreadListRepository()
+            repository.setSavedThreadKeys(boardUrl, setOf("1"))
+            repository.setPastLogs(boardUrl, listOf(past1))
+
+            val viewModel = loadAndComplete(repository, ThreadListResult.Loaded(emptyList()))
+
+            assertEquals(
+                ThreadListUiState.Loaded(emptyList(), pastLogs = listOf(items1), savedThreadKeys = setOf("1")),
+                viewModel.uiState.value,
+            )
+        }
+
+    private fun TestScope.refreshWith(
+        repository: FakeThreadListRepository,
+        viewModel: ThreadListViewModel,
+        result: ThreadListResult,
+        index: Int = 0,
+    ) {
+        viewModel.refresh()
+        advanceUntilIdle()
+        repository.refreshes[index].result.complete(result)
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `取り直しで subject_txt からなくなったスレッドは、現行から過去ログに移る`() =
+        runViewModelTest {
+            val repository = FakeThreadListRepository()
+            repository.setPastLogs(boardUrl, listOf(past1))
+            val viewModel = loadAndComplete(repository, ThreadListResult.Loaded(first))
+            assertEquals(ThreadListUiState.Loaded(first), viewModel.uiState.value)
+
+            refreshWith(repository, viewModel, ThreadListResult.Loaded(listOf(SubjectEntry("2", "second", 2))))
+
+            assertEquals(
+                ThreadListUiState.Loaded(listOf(SubjectEntry("2", "second", 2)), pastLogs = listOf(items1)),
+                viewModel.uiState.value,
+            )
+            assertEquals(listOf(boardUrl to setOf("1"), boardUrl to setOf("2")), repository.pastLogRequests)
+        }
+
+    @Test
+    fun `取り直しで subject_txt に戻ったスレッドは、過去ログから消えて現行だけになる`() =
+        runViewModelTest {
+            val repository = FakeThreadListRepository()
+            repository.setPastLogs(boardUrl, listOf(past1))
+            val viewModel = loadAndComplete(repository, ThreadListResult.Loaded(listOf(SubjectEntry("2", "second", 2))))
+            assertEquals(listOf(items1), (viewModel.uiState.value as ThreadListUiState.Loaded).pastLogs)
+
+            refreshWith(repository, viewModel, ThreadListResult.Loaded(second))
+
+            assertEquals(ThreadListUiState.Loaded(second), viewModel.uiState.value)
+        }
+
+    @Test
+    fun `取り直しの結果が出たあと、過去ログが分かるまでは、前の一覧と過去ログを取り直しの途中として出し、分かったら一緒に切り替える`() =
+        runViewModelTest {
+            val repository = FakeThreadListRepository()
+            repository.setPastLogs(boardUrl, listOf(past1))
+            val viewModel = loadAndComplete(repository, ThreadListResult.Loaded(listOf(SubjectEntry("2", "second", 2))))
+            val before = viewModel.uiState.value as ThreadListUiState.Loaded
+            val release = repository.holdPastLogs()
+
+            refreshWith(repository, viewModel, ThreadListResult.Loaded(second))
+
+            assertEquals(before.copy(isRefreshing = true), viewModel.uiState.value)
+            release.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(ThreadListUiState.Loaded(second), viewModel.uiState.value)
+        }
+
+    @Test
+    fun `過去ログを読み直している間も、取り直しの途中なので、続けて取り直しを呼んでも始まらない`() =
+        runViewModelTest {
+            val repository = FakeThreadListRepository()
+            val viewModel = loadAndComplete(repository, ThreadListResult.Loaded(first))
+            repository.holdPastLogs()
+            refreshWith(repository, viewModel, ThreadListResult.Loaded(second))
+
+            viewModel.refresh()
+            advanceUntilIdle()
+
+            assertEquals(1, repository.refreshes.size)
+        }
+
+    @Test
+    fun `取り直しに失敗したときは、過去ログを読み直さず、前の過去ログを残す`() =
+        runViewModelTest {
+            val repository = FakeThreadListRepository()
+            repository.setPastLogs(boardUrl, listOf(past1))
+            val viewModel = loadAndComplete(repository, ThreadListResult.Loaded(listOf(SubjectEntry("2", "second", 2))))
+
+            refreshWith(repository, viewModel, ThreadListResult.Failed(ThreadListFailure.FetchFailed))
+
+            assertEquals(
+                ThreadListUiState.Loaded(
+                    listOf(SubjectEntry("2", "second", 2)),
+                    pastLogs = listOf(items1),
+                    refreshFailure = ThreadListFailure.FetchFailed,
+                ),
+                viewModel.uiState.value,
+            )
+            assertEquals(1, repository.pastLogRequests.size)
+        }
+
+    @Test
+    fun `一覧が空で過去ログがあるときの取り直しの失敗は、過去ログを残して取り直しの失敗として出す`() =
+        runViewModelTest {
+            val repository = FakeThreadListRepository()
+            repository.setPastLogs(boardUrl, listOf(past1))
+            val viewModel = loadAndComplete(repository, ThreadListResult.Loaded(emptyList()))
+
+            refreshWith(repository, viewModel, ThreadListResult.Failed(ThreadListFailure.EmptyResponse))
+
+            assertEquals(
+                ThreadListUiState.Loaded(emptyList(), pastLogs = listOf(items1), refreshFailure = ThreadListFailure.EmptyResponse),
+                viewModel.uiState.value,
+            )
+        }
+
+    // 最初の読み込みに失敗して、過去ログだけを出している状態の ViewModel を返す。
+    private fun TestScope.pastLogOnlyViewModel(repository: FakeThreadListRepository): ThreadListViewModel {
+        repository.setPastLogs(boardUrl, listOf(past1))
+        return loadAndComplete(repository, ThreadListResult.Failed(ThreadListFailure.FetchFailed))
+    }
+
+    @Test
+    fun `過去ログだけを出しているときも、取り直しを始められ、途中は取り直しの途中になり、最初の失敗の理由は消える`() =
+        runViewModelTest {
+            val repository = FakeThreadListRepository()
+            val viewModel = pastLogOnlyViewModel(repository)
+
+            viewModel.refresh()
+            runCurrent()
+
+            assertEquals(ThreadListUiState.Loaded(emptyList(), pastLogs = listOf(items1), isRefreshing = true), viewModel.uiState.value)
+        }
+
+    @Test
+    fun `過去ログだけを出している状態からの取り直しが成功したら、現行のスレッドも出す`() =
+        runViewModelTest {
+            val repository = FakeThreadListRepository()
+            val viewModel = pastLogOnlyViewModel(repository)
+
+            refreshWith(repository, viewModel, ThreadListResult.Loaded(listOf(SubjectEntry("2", "second", 2))))
+
+            assertEquals(
+                ThreadListUiState.Loaded(listOf(SubjectEntry("2", "second", 2)), pastLogs = listOf(items1)),
+                viewModel.uiState.value,
+            )
+        }
+
+    @Test
+    fun `過去ログだけを出している状態からの取り直しがまた失敗したら、過去ログを残して、取り直しの失敗として知らせる`() =
+        runViewModelTest {
+            val repository = FakeThreadListRepository()
+            val viewModel = pastLogOnlyViewModel(repository)
+
+            refreshWith(repository, viewModel, ThreadListResult.Failed(ThreadListFailure.TooLarge))
+
+            assertEquals(
+                ThreadListUiState.Loaded(emptyList(), pastLogs = listOf(items1), refreshFailure = ThreadListFailure.TooLarge),
+                viewModel.uiState.value,
+            )
+        }
+
+    @Test
+    fun `最初の失敗の知らせを出し終えたら、知らせだけを消し、過去ログは残す`() =
+        runViewModelTest {
+            val viewModel = pastLogOnlyViewModel(FakeThreadListRepository())
+
+            viewModel.loadFailureShown()
+            runCurrent()
+
+            assertEquals(ThreadListUiState.Loaded(emptyList(), pastLogs = listOf(items1)), viewModel.uiState.value)
+        }
+
+    @Test
+    fun `取り直しの失敗を出し終えても、最初の失敗の理由は消さない`() =
+        runViewModelTest {
+            val viewModel = pastLogOnlyViewModel(FakeThreadListRepository())
+
+            viewModel.refreshFailureShown()
+            runCurrent()
+
+            assertEquals(
+                ThreadListUiState.Loaded(emptyList(), pastLogs = listOf(items1), loadFailure = ThreadListFailure.FetchFailed),
+                viewModel.uiState.value,
+            )
+        }
+
+    @Test
+    fun `最初の失敗の知らせを出し終えたことは、一覧を出していないときは受けない`() =
+        runViewModelTest {
+            val repository = FakeThreadListRepository()
+            val viewModel = loadAndComplete(repository, ThreadListResult.Failed(ThreadListFailure.FetchFailed))
+
+            viewModel.loadFailureShown()
+            runCurrent()
+
+            assertEquals(ThreadListUiState.LoadFailed(ThreadListFailure.FetchFailed), viewModel.uiState.value)
+        }
+
+    @Test
+    fun `最初の読み込みに失敗して過去ログもないときの取り直しがまた失敗しても、過去ログがなければ失敗だけを出す`() =
+        runViewModelTest {
+            val repository = FakeThreadListRepository()
+            val viewModel = loadAndComplete(repository, ThreadListResult.Failed(ThreadListFailure.FetchFailed))
+
+            refreshWith(repository, viewModel, ThreadListResult.Failed(ThreadListFailure.Unreadable))
+
+            assertEquals(ThreadListUiState.LoadFailed(ThreadListFailure.Unreadable), viewModel.uiState.value)
+            assertEquals(listOf(boardUrl to emptySet<String>(), boardUrl to emptySet()), repository.pastLogRequests)
+        }
+
+    @Test
+    fun `最初の読み込みに失敗したあとの取り直しの失敗のときに過去ログがあれば、過去ログだけの一覧を出す`() =
+        runViewModelTest {
+            val repository = FakeThreadListRepository()
+            val viewModel = loadAndComplete(repository, ThreadListResult.Failed(ThreadListFailure.FetchFailed))
+            repository.setPastLogs(boardUrl, listOf(past1))
+
+            refreshWith(repository, viewModel, ThreadListResult.Failed(ThreadListFailure.Unreadable))
+
+            assertEquals(
+                ThreadListUiState.Loaded(emptyList(), pastLogs = listOf(items1), loadFailure = ThreadListFailure.Unreadable),
+                viewModel.uiState.value,
+            )
+        }
+
+    private val past2 = PastLog("2", "過去 2")
+    private val past5 = PastLog("5", "過去 5")
+    private val items2 = PastLogItem("2", "過去 2")
+    private val items5 = PastLogItem("5", "過去 5")
+
+    // uiState に出た値を、出た順に集める。一覧と過去ログに同じスレッドが同時に出ないことの確かめに使う。
+    private fun TestScope.collectStates(viewModel: ThreadListViewModel): List<ThreadListUiState> {
+        val states = mutableListOf<ThreadListUiState>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect { states += it } }
+        return states
+    }
+
+    private fun assertNoOverlap(states: List<ThreadListUiState>) {
+        states.filterIsInstance<ThreadListUiState.Loaded>().forEach { state ->
+            val both = state.threads.map { it.key }.toSet() intersect state.pastLogs.map { it.key }.toSet()
+            assertEquals("一覧と過去ログの両方に出たキー: $both", emptySet<String>(), both)
+        }
+    }
+
+    @Test
+    fun `取り直しの途中に開いたスレッドの dat が、取り直しのあとで保存されたら、過去ログに出る`() =
+        runViewModelTest {
+            val repository = FakeThreadListRepository()
+            val viewModel = loadedViewModel(repository)
+            refreshWith(repository, viewModel, ThreadListResult.Loaded(listOf(SubjectEntry("2", "second", 2))))
+            assertEquals(ThreadListUiState.Loaded(listOf(SubjectEntry("2", "second", 2))), viewModel.uiState.value)
+
+            repository.setPastLogs(boardUrl, listOf(past5))
+            repository.setSavedThreadKeys(boardUrl, setOf("5"))
+            advanceUntilIdle()
+
+            assertEquals(
+                ThreadListUiState.Loaded(
+                    listOf(SubjectEntry("2", "second", 2)),
+                    pastLogs = listOf(items5),
+                    savedThreadKeys = setOf("5"),
+                ),
+                viewModel.uiState.value,
+            )
+            assertEquals(boardUrl to setOf("2"), repository.pastLogRequests.last())
+        }
+
+    @Test
+    fun `現行の一覧にあるスレッドが保存されただけなら、過去ログを集め直さず、中身も変わらない`() =
+        runViewModelTest {
+            val repository = FakeThreadListRepository()
+            repository.setPastLogs(boardUrl, listOf(past9))
+            val viewModel = loadAndComplete(repository, ThreadListResult.Loaded(first))
+            val requests = repository.pastLogRequests.size
+
+            repository.setSavedThreadKeys(boardUrl, setOf("1"))
+            advanceUntilIdle()
+
+            assertEquals(requests, repository.pastLogRequests.size)
+            assertEquals(
+                ThreadListUiState.Loaded(first, pastLogs = listOf(items9), savedThreadKeys = setOf("1")),
+                viewModel.uiState.value,
+            )
+        }
+
+    @Test
+    fun `集め直している間も、出ている一覧と過去ログを消さず、読み込み中に戻さない`() =
+        runViewModelTest {
+            val repository = FakeThreadListRepository()
+            repository.setPastLogs(boardUrl, listOf(past9))
+            val viewModel = loadAndComplete(repository, ThreadListResult.Loaded(first))
+            val states = collectStates(viewModel)
+            val release = repository.holdPastLogs()
+
+            repository.setPastLogs(boardUrl, listOf(past5, past9))
+            repository.setSavedThreadKeys(boardUrl, setOf("5", "9"))
+            advanceUntilIdle()
+            assertEquals(
+                ThreadListUiState.Loaded(first, pastLogs = listOf(items9), savedThreadKeys = setOf("5", "9")),
+                viewModel.uiState.value,
+            )
+            release.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(
+                ThreadListUiState.Loaded(first, pastLogs = listOf(items5, items9), savedThreadKeys = setOf("5", "9")),
+                viewModel.uiState.value,
+            )
+            assertEquals(false, states.any { it is ThreadListUiState.Loading })
+        }
+
+    @Test
+    fun `集め直しの途中に取り直しが終わったら、古い一覧のキーで集めた結果で、新しい状態を上書きしない`() =
+        runViewModelTest {
+            val repository = FakeThreadListRepository()
+            val viewModel = loadedViewModel(repository)
+            val states = collectStates(viewModel)
+            viewModel.refresh()
+            advanceUntilIdle()
+            val stale = repository.holdPastLogs(uncancellable = true)
+            repository.setPastLogs(boardUrl, listOf(past2, past5))
+            repository.setSavedThreadKeys(boardUrl, setOf("2", "5"))
+            advanceUntilIdle()
+            val fresh = repository.holdPastLogs()
+            repository.refreshes
+                .single()
+                .result
+                .complete(ThreadListResult.Loaded(second))
+            advanceUntilIdle()
+
+            fresh.complete(Unit)
+            advanceUntilIdle()
+            stale.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(
+                ThreadListUiState.Loaded(second, pastLogs = listOf(items5), savedThreadKeys = setOf("2", "5")),
+                viewModel.uiState.value,
+            )
+            assertNoOverlap(states)
+        }
+
+    @Test
+    fun `取り直しの結果を待つ間に集め直しが終わっても、取り直しの途中のまま保ち、そのあと取り直しが終われば、一覧と過去ログを一緒に切り替える`() =
+        runViewModelTest {
+            val repository = FakeThreadListRepository()
+            val viewModel = loadedViewModel(repository)
+            val states = collectStates(viewModel)
+            viewModel.refresh()
+            advanceUntilIdle()
+            val stale = repository.holdPastLogs()
+            repository.setPastLogs(boardUrl, listOf(past2, past5))
+            repository.setSavedThreadKeys(boardUrl, setOf("2", "5"))
+            advanceUntilIdle()
+            val fresh = repository.holdPastLogs()
+            repository.refreshes
+                .single()
+                .result
+                .complete(ThreadListResult.Loaded(second))
+            advanceUntilIdle()
+
+            stale.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(
+                ThreadListUiState.Loaded(
+                    first,
+                    pastLogs = listOf(items2, items5),
+                    isRefreshing = true,
+                    savedThreadKeys = setOf("2", "5"),
+                ),
+                viewModel.uiState.value,
+            )
+            fresh.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(
+                ThreadListUiState.Loaded(second, pastLogs = listOf(items5), savedThreadKeys = setOf("2", "5")),
+                viewModel.uiState.value,
+            )
+            assertNoOverlap(states)
+        }
+
+    @Test
+    fun `取り直しの途中に過去ログを集め直したあと、取り直しに失敗しても、集め直した過去ログを残す`() =
+        runViewModelTest {
+            val repository = FakeThreadListRepository()
+            val viewModel = loadedViewModel(repository)
+            viewModel.refresh()
+            advanceUntilIdle()
+            repository.setPastLogs(boardUrl, listOf(past5))
+            repository.setSavedThreadKeys(boardUrl, setOf("5"))
+            advanceUntilIdle()
+
+            repository.refreshes
+                .single()
+                .result
+                .complete(ThreadListResult.Failed(ThreadListFailure.FetchFailed))
+            advanceUntilIdle()
+
+            assertEquals(
+                ThreadListUiState.Loaded(
+                    first,
+                    pastLogs = listOf(items5),
+                    refreshFailure = ThreadListFailure.FetchFailed,
+                    savedThreadKeys = setOf("5"),
+                ),
+                viewModel.uiState.value,
+            )
+        }
+
+    @Test
+    fun `出し終えた取り直しの失敗の知らせは、過去ログを集め直しても復活しない`() =
+        runViewModelTest {
+            val repository = FakeThreadListRepository()
+            val viewModel = loadedViewModel(repository)
+            refreshWith(repository, viewModel, ThreadListResult.Failed(ThreadListFailure.FetchFailed))
+            viewModel.refreshFailureShown()
+            runCurrent()
+
+            repository.setPastLogs(boardUrl, listOf(past5))
+            repository.setSavedThreadKeys(boardUrl, setOf("5"))
+            advanceUntilIdle()
+
+            assertEquals(
+                ThreadListUiState.Loaded(first, pastLogs = listOf(items5), savedThreadKeys = setOf("5")),
+                viewModel.uiState.value,
+            )
+        }
+
+    @Test
+    fun `出し終えた保存できなかった知らせは、過去ログを集め直しても復活しない`() =
+        runViewModelTest {
+            val repository = FakeThreadListRepository()
+            val viewModel = newViewModel(repository)
+            advanceUntilIdle()
+            repository.loads
+                .single()
+                .result
+                .complete(ThreadListResult.Loaded(first, saveFailed = true))
+            advanceUntilIdle()
+            viewModel.saveFailedShown()
+            runCurrent()
+
+            repository.setPastLogs(boardUrl, listOf(past5))
+            repository.setSavedThreadKeys(boardUrl, setOf("5"))
+            advanceUntilIdle()
+
+            assertEquals(
+                ThreadListUiState.Loaded(first, pastLogs = listOf(items5), savedThreadKeys = setOf("5")),
+                viewModel.uiState.value,
+            )
+        }
+
+    @Test
+    fun `出している途中の知らせは、過去ログを集め直しても消えない`() =
+        runViewModelTest {
+            val repository = FakeThreadListRepository()
+            val viewModel = loadedViewModel(repository)
+            refreshWith(repository, viewModel, ThreadListResult.Failed(ThreadListFailure.FetchFailed))
+
+            repository.setPastLogs(boardUrl, listOf(past5))
+            repository.setSavedThreadKeys(boardUrl, setOf("5"))
+            advanceUntilIdle()
+
+            assertEquals(
+                ThreadListUiState.Loaded(
+                    first,
+                    pastLogs = listOf(items5),
+                    refreshFailure = ThreadListFailure.FetchFailed,
+                    savedThreadKeys = setOf("5"),
+                ),
+                viewModel.uiState.value,
+            )
+        }
+
+    @Test
+    fun `最初の取得に失敗して過去ログだけを出しているときも、保存された dat を過去ログに足し、最初の失敗の理由を残す`() =
+        runViewModelTest {
+            val repository = FakeThreadListRepository()
+            repository.setPastLogs(boardUrl, listOf(past1))
+            val viewModel = loadAndComplete(repository, ThreadListResult.Failed(ThreadListFailure.FetchFailed))
+
+            repository.setPastLogs(boardUrl, listOf(past5, past1))
+            repository.setSavedThreadKeys(boardUrl, setOf("1", "5"))
+            advanceUntilIdle()
+
+            assertEquals(
+                ThreadListUiState.Loaded(
+                    emptyList(),
+                    pastLogs = listOf(items5, items1),
+                    loadFailure = ThreadListFailure.FetchFailed,
+                    savedThreadKeys = setOf("1", "5"),
+                ),
+                viewModel.uiState.value,
+            )
+            assertEquals(boardUrl to emptySet<String>(), repository.pastLogRequests.last())
+        }
+
+    @Test
+    fun `集める側がいない間に保存されても、集め始めたあとに過去ログに出る`() =
+        runViewModelTest {
+            val repository = FakeThreadListRepository()
+            val viewModel = ThreadListViewModel(boardUrl, repository)
+            val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+            advanceUntilIdle()
+            repository.loads
+                .single()
+                .result
+                .complete(ThreadListResult.Loaded(first))
+            advanceUntilIdle()
+            collector.cancel()
+            advanceTimeBy(10_000)
+            runCurrent()
+
+            repository.setPastLogs(boardUrl, listOf(past5))
+            repository.setSavedThreadKeys(boardUrl, setOf("5"))
+            advanceUntilIdle()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+            advanceUntilIdle()
+
+            assertEquals(
+                ThreadListUiState.Loaded(first, pastLogs = listOf(items5), savedThreadKeys = setOf("5")),
+                viewModel.uiState.value,
+            )
         }
 }

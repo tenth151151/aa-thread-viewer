@@ -22,6 +22,18 @@ interface ThreadListRepository {
      * [boardUrl] が板の URL として読めないときは、Flow を返す前に [IllegalArgumentException] を投げる。
      */
     fun savedThreadKeys(boardUrl: String): Flow<Set<String>>
+
+    /**
+     * 板 [boardUrl] の過去ログ (保存済みの dat のうち、キーが [currentKeys] にないもの) を返す。[currentKeys] は、最後に読めた `subject.txt` のスレッドのキーで、文字列として同じものだけを除く。
+     * 並びは、キーを数として (桁数に上限はない) 大きい順にする。数として同じキー (先頭の 0 の違い) は、文字列の大きい順にする。
+     * タイトルは dat の 1 行目だけから取り、2 行目より後ろは読まない。取れない (欄がない、空白だけ、1 行目が長すぎる、読めない) ときは、[PastLog.title] を null にして返す。
+     * 一覧を作る間にファイルがなくなっていたときは、その行を返さない。
+     * [boardUrl] が板の URL として読めないときは [IllegalArgumentException] を投げる。
+     */
+    suspend fun pastLogs(
+        boardUrl: String,
+        currentKeys: Set<String>,
+    ): List<PastLog>
 }
 
 sealed interface ThreadListResult {
@@ -50,3 +62,11 @@ enum class ThreadListFailure {
     /** 取れた中身が空 (0 バイト) だった。保存した一覧を解析できるときだけの理由で、保存した一覧は変えない。 */
     EmptyResponse,
 }
+
+/**
+ * 保存した dat のうち、現行のスレッド (最後に読めた `subject.txt` にあるもの) にないスレッド。[title] は dat の 1 行目から取れたタイトルで、取れなかったときは null。
+ */
+data class PastLog(
+    val key: String,
+    val title: String?,
+)

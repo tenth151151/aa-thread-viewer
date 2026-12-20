@@ -1,11 +1,14 @@
 package io.github.tenth151151.aathreadviewer.data
 
+import io.github.tenth151151.aathreadviewer.dat.DatParser
+import io.github.tenth151151.aathreadviewer.dat.LineTooLongException
 import io.github.tenth151151.aathreadviewer.dat.SubjectEntry
 import io.github.tenth151151.aathreadviewer.dat.SubjectParser
 import io.github.tenth151151.aathreadviewer.di.AatvDispatchers
 import io.github.tenth151151.aathreadviewer.di.Dispatcher
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
 import java.io.IOException
@@ -21,6 +24,7 @@ import javax.inject.Inject
  * 文字コードは板の種類のもので、読めないバイトと写せない文字があれば、解析できなかったものとして扱う。
  * 取れた中身が空 (0 バイト) のときは、保存しない。保存した一覧がなければ空の一覧を返し、保存した一覧を解析できるときは、[ThreadListFailure.EmptyResponse] で返して前の一覧を残す。
  * [savedThreadKeys] は、板のディレクトリの保存済みの dat のキーの集合を、`BoardFileStore.savedDatKeys` のまま返す。
+ * [pastLogs] は、保存済みの dat のキーから現行のキーを除いて並べ、1 つずつ 1 行目だけを読んでタイトルを取る。IOException と [LineTooLongException] は、その dat のタイトルなしとして扱い、ほかの dat は出す (CancellationException は捕まえない)。全体を [dispatcher] で動かす。
  * [boardUrl] は板一覧の板の URL (`Board.url`) で、`BoardUrl` として読めなければ [IllegalArgumentException] を投げる。
  */
 class DefaultThreadListRepository
@@ -40,6 +44,20 @@ class DefaultThreadListRepository
         override suspend fun refresh(boardUrl: String): ThreadListResult = withContext(dispatcher) { fetch(boardOf(boardUrl)) }
 
         override fun savedThreadKeys(boardUrl: String): Flow<Set<String>> = boardFileStore.savedDatKeys(boardOf(boardUrl).directoryName)
+
+        override suspend fun pastLogs(
+            boardUrl: String,
+            currentKeys: Set<String>,
+        ): List<PastLog> =
+            withContext(dispatcher) {
+                val board = boardOf(boardUrl)
+                boardFileStore
+                    .savedDatKeys(board.directoryName)
+                    .first()
+                    .filter { it !in currentKeys }
+                    .sortedWith(pastLogKeyOrder)
+                    .mapNotNull { readPastLog(board, it) }
+            }
 
         private fun boardOf(boardUrl: String): BoardUrl =
             (BoardUrl.parse(boardUrl) as? BoardUrlResult.Valid)?.board
@@ -101,7 +119,32 @@ class DefaultThreadListRepository
             }
         }
 
+        // 1 行目だけを読む。読んだものが null (ファイルがない) のときだけ行を出さない。読めないか長すぎるときは、タイトルなしで出す。
+        // IOException と LineTooLongException だけを捕まえる (CancellationException を捕まえないため)。IllegalArgumentException は呼び出し側の誤りなので捕まえない。
+        private suspend fun readPastLog(
+            board: BoardUrl,
+            key: String,
+        ): PastLog? =
+            try {
+                boardFileStore.readDat(board.directoryName, key) { stream ->
+                    PastLog(key, DatParser.parseTitle(InputStreamReader(stream, boardType.charset)))
+                }
+            } catch (_: IOException) {
+                PastLog(key, null)
+            } catch (_: LineTooLongException) {
+                PastLog(key, null)
+            }
+
         private companion object {
+            // 過去ログのキーを、数として大きい順に並べる。キーは桁数に上限がないので、先頭の 0 を除いた桁数と、文字列で比べる。
+            // 数として同じキー (先頭の 0 の違い) は、元の文字列の大きい順にして、順番を決める。
+            val pastLogKeyOrder: Comparator<String> =
+                compareByDescending<String> { numericPart(it).length }
+                    .thenByDescending { numericPart(it) }
+                    .thenByDescending { it }
+
+            fun numericPart(key: String): String = key.trimStart('0').ifEmpty { "0" }
+
             // SETTING.TXT と同じ値にした決めごとで、測った値ではない。巨大な応答でメモリを使い切らないための上限。
             const val MAX_SUBJECT_BYTES = 1024 * 1024
         }
