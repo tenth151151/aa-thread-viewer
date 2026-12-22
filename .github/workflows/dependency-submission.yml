@@ -72,6 +72,6 @@ jobs:
       # validate-wrappers だけ指定する。既定が false なので、ci.yml の setup-gradle と同じく wrapper の jar を検証させる。
       # Gradle の準備 (setup-gradle) は、この action が内部で行う。
       - name: Submit dependency graph
-        uses: gradle/actions/dependency-submission@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           validate-wrappers: true
