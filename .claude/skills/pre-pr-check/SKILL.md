@@ -35,7 +35,52 @@ git diff --name-only origin/main...HEAD    # 変更されたファイル。
 
 - `git fetch origin` のあとは、すべて `origin/main` と比べます。このリポジトリでは PR を GitHub でマージするので、ローカルの `main` は古いままのことが多いためです。`git fetch origin` で更新した `origin/main` と比べれば、ローカルの `main` の新しさに左右されません。
 - `git fetch origin main:main` で、ブランチを切り替えずに、ローカルの `main` を `origin/main` まで進めます。`/code-review` はローカルの `main` と比べることがあり、続けて行う `/squash-commits` もローカルの `main` を基点にするためです。`main` がそろっていれば、どちらと比べても同じ差分になります。この `git fetch origin main:main` は、main の更新をユーザーの確認を取ってから helper が行う決まり (`.claude/agents/helper.md` の「できること」の節。`/post-merge-cleanup` も同じ決まりです) の例外として、ローカルの `main` があるときだけ、supervisor が確認なしで実行します。
-- 出力にこの文 (ローカルの main を進められませんでした。) が出たときは、`main` がないか、`git fetch origin main:main` が失敗しています。どちらのときも先に進まず、ユーザーに伝えます。見分けるには、`git rev-parse --verify --quiet refs/heads/main` を別に実行し、`main` があるかを確かめます。
+- 出力にこの文 (ローカルの main を進められませんでした。) が出たときは、`main` がないか、`git fetch origin main:main` が失敗しています。どちらのときも先に進まず、ユーザーに伝えます。ただし、`fatal: refusing to fetch into branch 'refs/heads/main' checked out at` の行もあるときは、先に進まず伝える代わりに、次の項に従います。見分けるには、`git rev-parse --verify --quiet refs/heads/main` を別に実行し、`main` があるかを確かめます。
+- `git fetch origin main:main` が失敗したとき、出力に `fatal: refusing to fetch into branch 'refs/heads/main' checked out at` の行があるときだけ、次の扱いに進みます。`main` をほかの worktree (今いる作業ツリーを含む) でチェックアウトしているために、git が断っています。git 2.52.0 の使い捨てのリポジトリでは、その場合に `fatal: refusing to fetch into branch 'refs/heads/main' checked out at '<worktree のパス>'` と終了コード 128 で断られ、`main` は進みませんでした。`main` が `origin/main` に追いついていても、同じ理由で断られました。`main` が `origin/main` と分岐しているときも、先に進んでいるときも、同じ行と終了コード 128 で断られました。この行がないとき (ネットワークの失敗など、ほかの原因) は、先に進まず、ユーザーに伝えます。進め方は、次のとおりです。
+  - まず、`main` が `origin/main` に追いついているかを確かめます。
+
+    ```bash
+    git rev-parse refs/heads/main refs/remotes/origin/main; echo "git rev-parse の終了コード: $?"
+    ```
+
+    - 終了コードが 0 ではないときは (例: `origin/main` がないとき)、先に進まず、ユーザーに伝えます。
+    - 終了コードが 0 で、2 行が同じなら、更新も、次の worktree の確かめも飛ばします。`main` は変わっていないので、手順 1 のブロックをまとめて実行したときは、残りの行 (`git status --short` から最後まで) は実行済みです。その出力をそのまま使います。行ごとに実行していて、まだ実行していない行があれば、それを実行します。
+    - この確かめは ref だけを比べ、その worktree の作業ツリーが古いかは見ません。`/pre-pr-check` が使うのは ref だけだからです。
+  - 終了コードが 0 で 2 行が違うときは、worktree を探す前に、`main` が `origin/main` に fast-forward できるかを確かめます。
+
+    ```bash
+    git merge-base --is-ancestor refs/heads/main refs/remotes/origin/main; echo "git merge-base の終了コード: $?"
+    ```
+
+    - 終了コードが 0 なら (`main` が `origin/main` の祖先なら)、次の項の、worktree を探す流れに進みます。
+    - 終了コードが 1 なら (`main` が `origin/main` と分岐しているか、先に進んでいるなら)、fast-forward できないので、先に進まず、ユーザーに伝えます。git 2.52.0 の使い捨てのリポジトリで、分岐しているときと先に進んでいるときに、この終了コードは 1 でした。
+    - それ以外なら、確かめが失敗しています。先に進まず、ユーザーに伝えます。存在しない ref を渡すと、終了コード 128 でした。
+  - fast-forward できるときは、`main` をチェックアウトしている worktree を探します。出力のうち、`branch refs/heads/main` の行の上にある `worktree ` に続く行の残り全体が、その worktree のパスです。空白を含むパスは、git 2.52.0 の使い捨てのリポジトリで、引用符なしのまま 1 行に出ました。`-z` を付けないときに、特殊な文字を含むパスがどう出るかは、確かめていません。
+
+    ```bash
+    git worktree list --porcelain; echo "git worktree list の終了コード: $?"
+    ```
+
+    - 終了コードが 0 ではないとき、または `branch refs/heads/main` の行が見つからないときは、原因がほかにあります。先に進まず、ユーザーに伝えます。
+  - その worktree に未コミットの変更がないかを確かめます。パスは、空白を含んでも 1 つの引数になるよう、引用符で囲みます。
+
+    ```bash
+    git -C "<worktree のパス>" status --porcelain; echo "git status の終了コード: $?"
+    ```
+
+    - 終了コードが 0 ではないときは、出力が空でも clean と扱いません (worktree のディレクトリが消えているときは、`git worktree list --porcelain` には `prunable` の行つきで出て、この `git -C` は終了コード 128 で失敗しました)。先に進まず、ユーザーに伝えます。
+    - 出力があるときは、先に進まず、ユーザーに伝えます。未コミットの変更があるときの `git merge --ff-only` の動きは、確かめていません。
+  - 出力が空で終了コードが 0 のときは、ユーザーの確認を取ってから、helper に、その worktree で次の 1 行を実行してもらいます。helper は、その 1 行の出力と終了コードを、そのまま返します (`merge` が失敗したときに、`&&` で止まったことが分かるようにするためです)。
+
+    ```bash
+    { [ "$(git -C "<worktree のパス>" symbolic-ref -q HEAD)" = refs/heads/main ] || { echo "その worktree は main をチェックアウトしていません。"; false; }; } && git -C "<worktree のパス>" fetch origin && git -C "<worktree のパス>" merge --ff-only origin/main; echo "終了コード: $?"
+    ```
+
+    - 先頭の確かめは、その worktree が `main` をチェックアウトしているかを見ます。supervisor が worktree を調べてから、ユーザーの確認を挟んで helper が実行するまでの間に、その worktree が別のブランチに切り替わることがあり、そのときに別のブランチを進めないためです。間に切り替わる場面そのものは、動かして確かめていません。
+    - git 2.52.0 の使い捨てのリポジトリで、`main` をチェックアウトしている clean な worktree (`main` は `origin/main` より古い) にこの 1 行を実行すると、`Fast-forward` と終了コード 0 で、worktree の HEAD、`refs/heads/main`、`origin/main` が同じになりました。worktree を別のブランチに切り替えたあとに実行すると、「その worktree は main をチェックアウトしていません。」と終了コード 1 で止まり、worktree の HEAD、ブランチ、`refs/heads/main` は変わりませんでした。
+    - 「その worktree は main をチェックアウトしていません。」が出たときは、先に進まず、ユーザーに伝えます。worktree を探すところからやり直すかは、ユーザーに決めてもらいます。
+  - 更新のあとに、手順 1 の `git fetch origin main:main` の行をやり直しません。`main` が `origin/main` に追いついていても、同じ理由で断られ続けるためです。代わりに、上の `git rev-parse` でもう一度比べます。終了コードが 0 ではないときは、先に進まず、ユーザーに伝えます。終了コードが 0 で 2 行が同じなら、手順 1 の `git status --short` の行から最後の行までを、改めて実行します。1 回目の実行で、これらの行は、`main` が追いつく前の状態で実行済みだからです。同じでないときは、先に進まず、`git rev-parse` の出力と helper の出力を、ユーザーに見せます。
+  - `git fetch --update-head-ok origin main:main` は使いません。git 2.52.0 の使い捨てのリポジトリで、`main` は進みましたが、`main` をチェックアウトしている worktree の作業ツリーと index は古いまま残り、変更した覚えのない差分が staged の変更として出たためです。
 - ローカルの `main` がないときに `git fetch origin main:main` を実行しないのは、git 2.52.0 で、ローカルの `main` を消した使い捨てのクローンに実行すると、`refs/heads/main` が作られたためです。ブランチの作成は、ユーザーの確認を取ってから helper が行う決まりです。
 - 出力にこの文 (origin を取得できませんでした。) が出たときは、`git fetch origin` が失敗しており、`origin/main` が古いまま比べることになるので、先に進まずユーザーに伝えます。
 - 未コミットの変更がある場合は、先にコミットするかをユーザーに聞きます。差分に含まれない変更は、確認の対象になりません。
