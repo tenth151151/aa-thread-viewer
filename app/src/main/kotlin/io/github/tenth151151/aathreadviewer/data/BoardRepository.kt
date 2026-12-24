@@ -30,7 +30,8 @@ interface BoardRepository {
     ): RenameBoardResult
 
     /**
-     * URL が [url] の板を、一覧から消す。[deleteData] が true のときは、板のディレクトリ (取得済みのデータ) も消す。
+     * URL が [url] の板を、一覧から消す。[deleteData] が true のときは、板のスレッドの記録と、板のディレクトリ (取得済みのデータ) も消す。false のときは、どちらも残す。
+     * 記録は、板の一覧の行と一緒に消す。片方を消せないときは、どちらも残す。
      * 板の一覧を先に消し、そのあとでディレクトリを消す。結果は [DeleteBoardResult] で返す。
      */
     suspend fun deleteBoard(
@@ -71,12 +72,12 @@ sealed interface RenameBoardResult {
 
 /** 板を消した結果。画面が、利用者に違う文で知らせるために分ける。 */
 sealed interface DeleteBoardResult {
-    /** 板を消した。データも消すよう頼まれたときは、ディレクトリも消した。 */
+    /** 板を消した。データも消すよう頼まれたときは、スレッドの記録とディレクトリも消した。 */
     data object Deleted : DeleteBoardResult
 
     /** 板は一覧から消したが、取得済みのデータ (ディレクトリ) を消せなかった。 */
     data object DataNotDeleted : DeleteBoardResult
 
-    /** 板を消せなかった。板の一覧もディレクトリも、変えていない。 */
+    /** 板を消せなかった。板の一覧も、スレッドの記録も、ディレクトリも、変えていない。 */
     data object Failed : DeleteBoardResult
 }

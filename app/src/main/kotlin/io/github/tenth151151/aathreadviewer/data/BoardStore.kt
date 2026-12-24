@@ -16,6 +16,12 @@ interface BoardStore {
         displayName: String,
     )
 
-    /** URL が [url] の板を、一覧から消す。その板がなければ何もしない。板のファイルには触れない。 */
-    suspend fun delete(url: String)
+    /**
+     * URL が [url] の板を、一覧から消す。その板がなければ何もしない。板のファイルには触れない。
+     * [deleteReadingPositions] が true のときは、その板のスレッドの記録も、同じトランザクションで消す。失敗したときは、どちらも残る。
+     */
+    suspend fun delete(
+        url: String,
+        deleteReadingPositions: Boolean,
+    )
 }

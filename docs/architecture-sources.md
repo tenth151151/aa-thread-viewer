@@ -20,6 +20,7 @@ Android の設計の決まり (`.claude/rules/architecture.md` と `.claude/rule
 - Flow のテスト (`stateIn` と `backgroundScope`): https://developer.android.com/kotlin/flow/test
 - Coroutines のベストプラクティス (ディスパッチャーの注入と main-safe): https://developer.android.com/kotlin/coroutines/coroutines-best-practices
 - コルーチンのテスト (`StandardTestDispatcher` と `advanceUntilIdle`): https://developer.android.com/kotlin/coroutines/test
+- kotlinx.coroutines の `Mutex.lock` (待つ側を先入れ先出しで再開すること): https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines.sync/-mutex/lock.html
 - Navigation 3 のはじめかた: https://developer.android.com/guide/navigation/navigation-3/get-started
 - Now in Android の DispatchersModule (@Provides で Dispatchers.IO を返すモジュール): https://github.com/android/nowinandroid/blob/main/core/common/src/main/kotlin/com/google/samples/apps/nowinandroid/core/common/network/di/DispatchersModule.kt
 - Now in Android の NiaDispatchers (enum を引数に取る @Dispatcher の qualifier): https://github.com/android/nowinandroid/blob/main/core/common/src/main/kotlin/com/google/samples/apps/nowinandroid/core/common/network/NiaDispatchers.kt

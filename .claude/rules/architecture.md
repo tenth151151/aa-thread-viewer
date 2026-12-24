@@ -115,6 +115,8 @@ Hilt を使い、コンストラクタ注入を守ります。
   - enum の保存: `BoardType` などの enum は、Room に定数の名前の文字列で保存されます (`TypeConverter` はなく、スキーマの JSON で `type` 列は `TEXT` です)。保存した値が読めなくなるので、定数の名前を変えません。
 - `OkHttpClient` は、アプリで 1 つにし、`di/NetworkModule` の `@Singleton` の `@Provides` で渡します。接続のプールとスレッドのプールをクライアントごとに持つので、使い回します。https から http への転送を追うと、暗号化されない通信に落ちるので、スキームをまたぐ転送は追いません (`followSslRedirects(false)`)。呼び出し全体のタイムアウトは 30 秒にします (`callTimeout`)。OkHttp 5.5.1 の `callTimeoutMillis` の KDoc は、既定では呼び出し全体のタイムアウトがなく、呼び出しの中の接続、書き込み、読み込みにはある (既定は各 10 秒) としています。本文を少しずつ返すサーバーだと、読み込みの上限の大きさまで終わらないおそれがあるためです (この挙動は確かめていません)。
   - dat の取得だけ、呼び出しごとのタイムアウトを 120 秒にします。理由と詳細は、`.claude/rules/architecture-details.md` の「dat の取得のタイムアウト」の節にあります。
+- 画面より長く続ける処理 (呼び出し側のコルーチンが取り消されても終えるもの) は、Repository が、qualifier `@ApplicationScope` の `CoroutineScope` をコンストラクタで受け取って起こします。scope は `di/CoroutineScopeModule` の `@Singleton` の `@Provides` で渡し、引数に既定値を付けません。公式のデータ層のページが、Repository は自分で scope を作らず、コンストラクタで受け取るとしているためです。詳細は、`.claude/rules/architecture-details.md` の「画面より長く続ける処理」の節にあります。
+- Room のデータベースの version を上げるときは、保存してあるデータを残す移行を付けます。`fallbackToDestructiveMigration` の類い (データを消して作り直す設定) は使いません。移行は、JVM のテストで確かめます (`.claude/rules/architecture-details.md` の「テスト」の節)。
 - 板のデータのディレクトリ (`filesDir/boards`) は、qualifier `@BoardsDirectory` を付けた `File` で、`DataModule` の `@Provides` から渡します。データ源が `Context` に頼らず、JVM のテストで本物のファイルを書けるようにするためです。
 - Hilt の Module は、`di/` に置きます。`@InstallIn(SingletonComponent::class)` を付けます。
 - 同じ型の束縛が複数あるときは、qualifier で区別します (ディスパッチャーは、「層」の節の「スレッドの切り替え」のとおり `@Dispatcher(AatvDispatchers.IO)` です)。`Context` が要るときは、`@ApplicationContext` で受け取ります。
@@ -145,9 +147,9 @@ Fake を使います。
 
 - Fake に差し替えられるよう、ViewModel は Repository の interface に依存します。
 - `FakeXxxRepository` を、テスト用のソースセット (`app/src/test/kotlin/`) に置き、ViewModel のコンストラクタに渡します。Fake の名前は、Repository の interface の名前の前に `Fake` を付けます (`ThreadRepository` なら `FakeThreadRepository`)。
-- Repository のテストでは、データ源の Fake を、Repository のコンストラクタに渡します。名前は同じく interface の名前の前に `Fake` を付けます (`FakeDatSource`、`FakeHttpSource`、`FakeBoardStore`、`FakeBoardFileStore`)。
+- Repository のテストでは、データ源の Fake を、Repository のコンストラクタに渡します。名前は同じく interface の名前の前に `Fake` を付けます (`FakeDatSource`、`FakeHttpSource`、`FakeBoardStore`、`FakeBoardFileStore`、`FakeReadingPositionStore`)。
 - データ源の実装は、Fake ではなく、本物に近い相手で確かめます。
-  - `OkHttpSource`、`FileBoardFileStore`、`BoardDao` と `RoomBoardStore` の確かめ方は、`.claude/rules/architecture-details.md` の「テスト」の節にあります。
+  - `OkHttpSource`、`FileBoardFileStore`、`BoardDao` と `RoomBoardStore` と `RoomReadingPositionStore` の確かめ方は、`.claude/rules/architecture-details.md` の「テスト」の節にあります。
 - ViewModel のテストは、コルーチンのテスト用のライブラリ (`kotlinx-coroutines-test`) を使います。書き方は、`/tdd` スキル (`.claude/skills/tdd/SKILL.md`) の「ViewModel のテスト」の節にあります。
 - モックのライブラリは、使いません。Fake では書きにくいと分かったときだけ、ユーザーに相談します。
 - `StateFlow` は、`value` で検証できる形にします。`stateIn(…, SharingStarted.WhileSubscribed(…), …)` で作った `StateFlow` は、集める側がいないと `value` が初期値のままになります。その場合の空の collector の用意の仕方は、`/tdd` スキルの「ViewModel のテスト」の節にあります (出典は `docs/architecture-sources.md` の「出典」の節の Flow のテストのページ)。

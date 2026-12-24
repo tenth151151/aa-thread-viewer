@@ -1,0 +1,170 @@
+package io.github.tenth151151.aathreadviewer.data
+
+import androidx.sqlite.SQLiteException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class DefaultReadingPositionRepositoryTest {
+    private val uncaught = mutableListOf<Throwable>()
+
+    private fun TestScope.repository(store: ReadingPositionStore) =
+        DefaultReadingPositionRepository(
+            store,
+            CoroutineScope(
+                SupervisorJob() + StandardTestDispatcher(testScheduler) + CoroutineExceptionHandler { _, e -> uncaught += e },
+            ),
+        )
+
+    @Test
+    fun `読み出しは、保存の記録があればそれを返し、なければ記録なしを返す`() =
+        runTest {
+            val store = FakeReadingPositionStore()
+            store.save(BOARD_URL, "100", ReadingPosition(3, 10))
+            val repository = repository(store)
+
+            assertEquals(found(3, 10), repository.load(BOARD_URL, "100"))
+            assertEquals(ReadingPositionResult.NotRecorded, repository.load(BOARD_URL, "200"))
+        }
+
+    @Test
+    fun `データベースの失敗で読めなかったときは、記録なしと区別して返す`() =
+        runTest {
+            val repository = repository(FakeReadingPositionStore(findError = SQLiteException("disk I/O error")))
+
+            assertEquals(ReadingPositionResult.Unreadable, repository.load(BOARD_URL, "100"))
+        }
+
+    @Test
+    fun `保存は、受けた2つの番号で書き、scopeのディスパッチャーが動く前の読み出しにも反映される`() =
+        runTest {
+            // 一度も動かさないディスパッチャーの scope にして、保存が受けた順に始まることを確かめる。
+            val repository = DefaultReadingPositionRepository(FakeReadingPositionStore(), CoroutineScope(ManualDispatcher()))
+
+            repository.save(BOARD_URL, "100", ReadingPosition(3, 10))
+
+            assertEquals(found(3, 10), repository.load(BOARD_URL, "100"))
+        }
+
+    @Test
+    fun `先に受けた保存を書き終えていないときは、書き終えた後の値を読み出す`() =
+        runTest {
+            val gate = CompletableDeferred<Unit>()
+            val repository = repository(FakeReadingPositionStore(firstSaveGate = gate))
+            repository.save(BOARD_URL, "100", ReadingPosition(3, 10))
+
+            val loading = async { repository.load(BOARD_URL, "100") }
+            advanceUntilIdle()
+            assertFalse(loading.isCompleted)
+            gate.complete(Unit)
+
+            assertEquals(found(3, 10), loading.await())
+        }
+
+    @Test
+    fun `先の保存が遅くても、最後に渡した値が残る`() =
+        runTest {
+            val gate = CompletableDeferred<Unit>()
+            val store = FakeReadingPositionStore(firstSaveGate = gate)
+            val repository = repository(store)
+
+            repository.save(BOARD_URL, "100", ReadingPosition(30, 40))
+            repository.save(BOARD_URL, "100", ReadingPosition(2, 5))
+            advanceUntilIdle()
+            gate.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(ReadingPosition(2, 5), store.find(BOARD_URL, "100"))
+        }
+
+    @Test
+    fun `データベースの失敗で保存できなくても知らせず、そのあとの保存は受ける`() =
+        runTest {
+            val store = FakeReadingPositionStore(saveErrors = listOf(SQLiteException("database or disk is full")))
+            val repository = repository(store)
+
+            repository.save(BOARD_URL, "100", ReadingPosition(3, 10))
+            advanceUntilIdle()
+            repository.save(BOARD_URL, "100", ReadingPosition(4, 11))
+            advanceUntilIdle()
+
+            assertEquals(emptyList<Throwable>(), uncaught)
+            assertEquals(ReadingPosition(4, 11), store.find(BOARD_URL, "100"))
+        }
+
+    @Test
+    fun `保存を呼んだコルーチンが取り消されても、受けた保存は書き終える`() =
+        runTest {
+            val gate = CompletableDeferred<Unit>()
+            val store = FakeReadingPositionStore(firstSaveGate = gate)
+            val repository = repository(store)
+            val caller =
+                launch {
+                    repository.save(BOARD_URL, "100", ReadingPosition(3, 10))
+                    awaitCancellation()
+                }
+            advanceUntilIdle()
+
+            caller.cancel()
+            advanceUntilIdle()
+            gate.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(ReadingPosition(3, 10), store.find(BOARD_URL, "100"))
+        }
+
+    @Test
+    fun `データベースの失敗ではない例外は、保存でも読み出しでも捕まえない`() =
+        runTest {
+            val failure = IllegalStateException("bug")
+            val repository = repository(FakeReadingPositionStore(findError = failure, saveErrors = listOf(failure)))
+
+            repository.save(BOARD_URL, "100", ReadingPosition(3, 10))
+            advanceUntilIdle()
+            val loaded = runCatching { repository.load(BOARD_URL, "100") }
+
+            assertEquals(listOf<Throwable>(failure), uncaught)
+            assertEquals(failure.message, loaded.exceptionOrNull()?.message)
+        }
+
+    @Test
+    fun `読み出しの取り消しは、捕まえずに伝える`() =
+        runTest {
+            val repository = repository(FakeReadingPositionStore(findError = CancellationException("cancelled")))
+            var returned = false
+
+            val loading =
+                launch {
+                    repository.load(BOARD_URL, "100")
+                    returned = true
+                }
+            advanceUntilIdle()
+
+            assertTrue(loading.isCancelled)
+            assertFalse(returned)
+        }
+
+    private fun found(
+        lastViewed: Int,
+        readUpTo: Int,
+    ) = ReadingPositionResult.Found(ReadingPosition(lastViewed, readUpTo))
+
+    private companion object {
+        const val BOARD_URL = "https://example.com/a/"
+    }
+}

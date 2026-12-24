@@ -58,6 +58,16 @@ paths:
   - ドライバーは `BundledSQLiteDriver` を `setDriver` で渡します。Room 3 では、データベースを作るのにドライバーの指定が必須です。
   - 問い合わせを動かすディスパッチャーは、注入した `@Dispatcher(AatvDispatchers.IO)` を `setQueryCoroutineContext` で渡します。
 
+### 画面より長く続ける処理
+
+`.claude/rules/architecture.md` の「DI」の節の、画面より長く続ける処理の項の詳細です。
+
+- アプリの scope は、`SupervisorJob` と、注入した `@Dispatcher(AatvDispatchers.IO)` のディスパッチャーで作ります (`di/CoroutineScopeModule`)。
+- 記録の保存 (`DefaultReadingPositionRepository.save`) は、suspend でない関数にして、アプリの scope でコルーチンを起こします。呼び出し側の `viewModelScope` が取り消されても、受けた保存が残るようにするためです。
+  - 保存と読み出しは、1 つの `Mutex` で、呼んだ順に行います。kotlinx.coroutines の `Mutex.lock` の資料は、待つ側を先入れ先出しで再開するとしています。
+  - コルーチンは `CoroutineStart.UNDISPATCHED` で起こし、`save` が戻る前にロックの順番を取ります。順番が、ディスパッチャーが動かす順で入れ替わらないようにするためです。
+  - `Mutex` は Repository のインスタンスごとなので、`di/DataModule` の束縛に `@Singleton` を付けます。インスタンスが分かれると、開き直した画面の読み出しが、前の画面の保存を待ちません。
+
 ### dat の取得のタイムアウト
 
 `.claude/rules/architecture.md` の「DI」の節の、`OkHttpClient` の項の続きです。
@@ -78,6 +88,8 @@ paths:
 
 - `OkHttpSource` は、`HttpSource` の Fake を作らず、`MockWebServer` (`mockwebserver3`) を相手に、本物の OkHttp で確かめます。`NetworkModule` のクライアントの、転送を追わない設定も、同じ `MockWebServer` で確かめます。呼び出し全体のタイムアウトは、設定の値と、本文をゆっくり返す応答で全体のタイムアウトに掛かることを確かめます。コルーチンを取り消すと、応答のヘッダーを待つ間も本文を読む間も、呼び出しが止まることを、本文をゆっくり返す応答と、ヘッダーを遅らせた応答で確かめます。呼び出しごとのタイムアウトが、クライアントの値より長くても短くても使われることも確かめます。
 - `FileBoardFileStore` は、JUnit の `TemporaryFolder` に本物のファイルを書いて確かめます。
-- `BoardDao` と `RoomBoardStore` は、メモリ上の本物の Room のデータベースで確かめます。
+- `BoardDao` と `RoomBoardStore` と `RoomReadingPositionStore` は、メモリ上の本物の Room のデータベースで確かめます。`RoomReadingPositionStore` のディスパッチャーの切り替えだけは、Room を使わない DAO を渡して確かめます。Room の問い合わせは Room のディスパッチャーで中断するので、呼び出しが未完了かどうかでは、切り替えの有無を区別できないためです。
   - DAO のテスト: `testImplementation` の `androidx.sqlite:sqlite-bundled-jvm` と、`Context` を使わない `Room.inMemoryDatabaseBuilder<T>()` に `setDriver(BundledSQLiteDriver())` を渡して、JVM で動かします。Room 3.0.3、`androidx.sqlite` 2.7.1 では、`sqlite-bundled` のままだと、Android 向けのものが選ばれ、`UnsatisfiedLinkError` になりました。`sqlite-bundled-jvm` を使う形が公式のページに書かれているかは、確かめていません。
+- Room の移行は、`BoardDatabaseMigrationTest` で確かめます。`app/schemas/` の古い版の JSON の SQL でファイルのデータベースを作り、`Context` を使わない `Room.databaseBuilder<BoardDatabase>(パス)` で開きます。Room 3.0.3、`androidx.sqlite` 2.7.1、AGP 9.5.3、Kotlin 2.5.0 の JVM の単体テストで、version 1 から 2 への自動の移行が、この形で動きました。`androidx.room3:room3-testing` は足していません (JVM で使えるかは確かめていません)。端末での移行は、このテストでは確かめられません。
+- JVM の単体テストでは、`SQLiteException` (`android.database.SQLException`) のメッセージに頼る処理が、そのままは動きません。上の版で 1 回確かめると、`SQLiteException("UNIQUE constraint failed")` の `message` は null でした。Room 3.0.3 の `@Upsert` は、例外のメッセージで主キーの重なりを見分けて更新に回すので (`room3-runtime-android` の `EntityUpsertAdapter` のバイトコードを見ました)、主キーが重なる書き込みが、JVM のテストでは例外で失敗しました。そのため、`ReadingPositionDao` は `@Insert(onConflict = OnConflictStrategy.REPLACE)` を使います。端末で `@Upsert` が動くかは、確かめていません。
 - `MockWebServer` は、HTTP の実物に近い相手で、モックのライブラリ (`.claude/rules/architecture.md` の「テスト」の節の項目) とは別のものとして使います。

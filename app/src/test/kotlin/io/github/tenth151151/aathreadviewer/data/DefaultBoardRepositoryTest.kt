@@ -170,7 +170,10 @@ class DefaultBoardRepositoryTest {
                         displayName: String,
                     ) = Unit
 
-                    override suspend fun delete(url: String) = Unit
+                    override suspend fun delete(
+                        url: String,
+                        deleteReadingPositions: Boolean,
+                    ) = Unit
                 }
             val repository =
                 DefaultBoardRepository(httpSource, racing, boardFileStore, BoardType.ZeroChannelPlus, StandardTestDispatcher(testScheduler))
@@ -194,7 +197,10 @@ class DefaultBoardRepositoryTest {
                         displayName: String,
                     ) = Unit
 
-                    override suspend fun delete(url: String) = Unit
+                    override suspend fun delete(
+                        url: String,
+                        deleteReadingPositions: Boolean,
+                    ) = Unit
                 }
             val repository =
                 DefaultBoardRepository(
@@ -224,7 +230,10 @@ class DefaultBoardRepositoryTest {
                         displayName: String,
                     ) = Unit
 
-                    override suspend fun delete(url: String) = Unit
+                    override suspend fun delete(
+                        url: String,
+                        deleteReadingPositions: Boolean,
+                    ) = Unit
                 }
             val repository =
                 DefaultBoardRepository(
@@ -338,6 +347,7 @@ class DefaultBoardRepositoryTest {
             assertEquals(DeleteBoardResult.Deleted, result)
             assertEquals(listOf(boardB), boardStore.observeAll().first())
             assertEquals(emptyList<String>(), boardFileStore.deleted)
+            assertEquals(emptyList<String>(), boardStore.deletedReadingPositions)
         }
 
     @Test
@@ -350,6 +360,7 @@ class DefaultBoardRepositoryTest {
             assertEquals(DeleteBoardResult.Deleted, result)
             assertEquals(listOf(boardB), boardStore.observeAll().first())
             assertEquals(listOf("example.com~a"), boardFileStore.deleted)
+            assertEquals(listOf(boardA.url), boardStore.deletedReadingPositions)
         }
 
     @Test

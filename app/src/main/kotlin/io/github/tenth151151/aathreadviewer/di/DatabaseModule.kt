@@ -10,6 +10,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import io.github.tenth151151.aathreadviewer.data.BoardDao
 import io.github.tenth151151.aathreadviewer.data.BoardDatabase
+import io.github.tenth151151.aathreadviewer.data.ReadingPositionDao
 import kotlinx.coroutines.CoroutineDispatcher
 import javax.inject.Singleton
 
@@ -31,4 +32,7 @@ object DatabaseModule {
 
     @Provides
     fun providesBoardDao(database: BoardDatabase): BoardDao = database.boardDao()
+
+    @Provides
+    fun providesReadingPositionDao(database: BoardDatabase): ReadingPositionDao = database.readingPositionDao()
 }
