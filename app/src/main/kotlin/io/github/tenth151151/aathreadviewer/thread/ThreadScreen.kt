@@ -51,6 +51,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -295,11 +296,7 @@ private fun PostList(
     // 区切り線の分の余白は、線の有無によらず、どのレスの項目の上にも同じ高さで取る。線が変わっても、項目の数と高さを変えないためである。
     // 詳細は `.claude/rules/architecture-details.md` の「スレッドの読んだ位置」の節にある。
     val density = LocalDensity.current
-    val labelHeight =
-        with(density) {
-            MaterialTheme.typography.labelMedium.lineHeight
-                .toDp()
-        }
+    val labelHeight = if (hasSeparator) unreadLabelHeight() else 0.dp
     val separatorSpace = separatorSpace(hasSeparator = hasSeparator, labelHeight = labelHeight)
     // 開いたときの位置は、一覧の状態の初期値にする。出したあとで動かさないためと、回転などで保存した状態があるときに戻し直さないためである。
     val start =
@@ -371,6 +368,20 @@ private fun ShownPositionEffect(
             }
         }
     }
+}
+
+// 区切り線の文字を 1 行に並べた高さを返す。開いたときの位置の計算にも使うので、最初の組み立てで測る。
+// `lineHeight` は使わない。確かめた版 (Compose BOM 2026.12.00、Android 17 のエミュレータ、密度 160) では、
+// 文字の大きさ 2.0 倍のとき、この文字を並べた高さは 36px で、`labelMedium` の `lineHeight` (28px) より大きかった。
+@Composable
+private fun unreadLabelHeight(): Dp {
+    val result =
+        rememberTextMeasurer().measure(
+            text = stringResource(R.string.thread_unread_from),
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1,
+        )
+    return with(LocalDensity.current) { result.size.height.toDp() }
 }
 
 // レスの項目の上の、高さ [height] の余白。[shown] のときは、ここに区切り線を出す。
