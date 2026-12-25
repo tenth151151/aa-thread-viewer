@@ -1,22 +1,26 @@
 package io.github.tenth151151.aathreadviewer.thread
 
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -34,11 +38,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -50,9 +56,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.tenth151151.aathreadviewer.R
 import io.github.tenth151151.aathreadviewer.dat.Post
+import io.github.tenth151151.aathreadviewer.data.ReadingPosition
 import io.github.tenth151151.aathreadviewer.data.ThreadLoadFailure
 import io.github.tenth151151.aathreadviewer.ui.theme.AAThreadViewerTheme
 
@@ -69,10 +79,18 @@ fun ThreadScreen(
         onUpdateNoticeShown = viewModel::updateNoticeShown,
         onSaveFailedShown = viewModel::saveFailedShown,
     )
+    // 板のスレッドの位置を、ON_STOP と、画面が組み立てから外れるときに保存する。
+    LifecycleStartEffect(viewModel) {
+        onStopOrDispose { viewModel.savePosition() }
+    }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     ThreadContent(
         uiState = uiState,
         canUpdate = viewModel.canUpdate,
         onUpdate = viewModel::update,
+        onPositionShown = viewModel::positionShown,
+        // 画面を離れたあと (切り替えの動きの途中) にスクロールが止まっても、保存しない。
+        onSavePosition = { if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) viewModel.savePosition() },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         modifier = modifier,
     )
@@ -131,6 +149,8 @@ fun ThreadContent(
     uiState: ThreadUiState,
     canUpdate: Boolean,
     onUpdate: () -> Unit,
+    onPositionShown: (ReadingPosition) -> Unit,
+    onSavePosition: () -> Unit,
     snackbarHost: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -172,7 +192,14 @@ fun ThreadContent(
 
                 is ThreadUiState.Success -> {
                     UpdateBox(canUpdate = canUpdate, isUpdating = uiState.isUpdating, onUpdate = onUpdate) {
-                        PostList(uiState, bottomInset = bottomInset)
+                        PostList(
+                            uiState = uiState,
+                            // 区切り線を出すことがあるのは、板のスレッドだけである。
+                            hasSeparator = canUpdate,
+                            bottomInset = bottomInset,
+                            onPositionShown = onPositionShown,
+                            onSavePosition = onSavePosition,
+                        )
                     }
                 }
             }
@@ -256,16 +283,44 @@ private fun MessageList(
 @Composable
 private fun PostList(
     uiState: ThreadUiState.Success,
+    hasSeparator: Boolean,
     bottomInset: Dp,
+    onPositionShown: (ReadingPosition) -> Unit,
+    onSavePosition: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val heading = headingText(uiState.heading)
     // 切り替えたレスの番号は、LazyColumn の外に持つ。理由は ReadablePostItem のコメントを見る。
     var toggledNumbers by rememberSaveable(stateSaver = toggledPostsSaver) { mutableStateOf(emptySet<Int>()) }
+    // 区切り線の分の余白は、線の有無によらず、どのレスの項目の上にも同じ高さで取る。線が変わっても、項目の数と高さを変えないためである。
+    // 詳細は `.claude/rules/architecture-details.md` の「スレッドの読んだ位置」の節にある。
+    val density = LocalDensity.current
+    val labelHeight =
+        with(density) {
+            MaterialTheme.typography.labelMedium.lineHeight
+                .toDp()
+        }
+    val separatorSpace = separatorSpace(hasSeparator = hasSeparator, labelHeight = labelHeight)
+    // 開いたときの位置は、一覧の状態の初期値にする。出したあとで動かさないためと、回転などで保存した状態があるときに戻し直さないためである。
+    val start =
+        listStart(
+            posts = uiState.posts,
+            initialPosition = uiState.initialPosition,
+            unreadFrom = uiState.unreadFrom,
+            gap = with(density) { separatorSpace.roundToPx() },
+        )
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = start.index, initialFirstVisibleItemScrollOffset = start.offset)
+    ShownPositionEffect(
+        listState = listState,
+        posts = uiState.posts,
+        bottomInsetPx = with(density) { bottomInset.roundToPx() },
+        onPositionShown = onPositionShown,
+        onSavePosition = onSavePosition,
+    )
     LazyColumn(
+        state = listState,
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = bottomInset + 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
             Text(
@@ -275,11 +330,70 @@ private fun PostList(
             )
         }
         items(uiState.posts, key = { it.number }) { post ->
-            PostItem(
-                post = post,
-                toggled = post.number in toggledNumbers,
-                onToggle = { toggledNumbers = toggleNumber(toggledNumbers, post.number) },
+            Column {
+                UnreadSeparator(shown = post.number == uiState.unreadFrom, height = separatorSpace)
+                PostItem(
+                    post = post,
+                    toggled = post.number in toggledNumbers,
+                    onToggle = { toggledNumbers = toggleNumber(toggledNumbers, post.number) },
+                )
+            }
+        }
+    }
+}
+
+// 画面に出ている位置を伝え、スクロールが止まっているときは保存を頼む。スクロールの 1 コマごとには保存しない。
+// 位置は、項目の配置が変わるたびに計算し、変わったときだけ伝える。
+@Composable
+private fun ShownPositionEffect(
+    listState: LazyListState,
+    posts: List<Post>,
+    bottomInsetPx: Int,
+    onPositionShown: (ReadingPosition) -> Unit,
+    onSavePosition: () -> Unit,
+) {
+    val currentOnPositionShown by rememberUpdatedState(onPositionShown)
+    val currentOnSavePosition by rememberUpdatedState(onSavePosition)
+    LaunchedEffect(listState, posts, bottomInsetPx) {
+        snapshotFlow {
+            val layoutInfo = listState.layoutInfo
+            val shown =
+                shownPosition(
+                    items = layoutInfo.visibleItemsInfo.map { ListItemBounds(index = it.index, offset = it.offset, size = it.size) },
+                    posts = posts,
+                    bottomLimit = layoutInfo.viewportEndOffset - bottomInsetPx,
+                )
+            listState.isScrollInProgress to shown
+        }.collect { (scrolling, shown) ->
+            if (shown != null) {
+                currentOnPositionShown(shown)
+                if (!scrolling) currentOnSavePosition()
+            }
+        }
+    }
+}
+
+// レスの項目の上の、高さ [height] の余白。[shown] のときは、ここに区切り線を出す。
+@Composable
+private fun UnreadSeparator(
+    shown: Boolean,
+    height: Dp,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().height(height).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (shown) {
+            val color = MaterialTheme.colorScheme.primary
+            HorizontalDivider(modifier = Modifier.weight(1f), color = color)
+            Text(
+                text = stringResource(R.string.thread_unread_from),
+                style = MaterialTheme.typography.labelMedium,
+                color = color,
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = 8.dp),
             )
+            HorizontalDivider(modifier = Modifier.weight(1f), color = color)
         }
     }
 }
@@ -377,6 +491,8 @@ private fun PreviewContent(
             uiState = uiState,
             canUpdate = canUpdate,
             onUpdate = {},
+            onPositionShown = {},
+            onSavePosition = {},
             snackbarHost = { SnackbarHost(remember { SnackbarHostState() }) },
         )
     }
@@ -386,6 +502,12 @@ private fun PreviewContent(
 @Composable
 private fun ThreadContentPreview() {
     PreviewContent(ThreadUiState.Success(heading = ThreadHeading.Title("Sample thread"), posts = previewPosts))
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun ThreadContentUnreadPreview() {
+    PreviewContent(ThreadUiState.Success(heading = ThreadHeading.Title("Sample thread"), posts = previewPosts, unreadFrom = 2))
 }
 
 @Preview(showBackground = true)

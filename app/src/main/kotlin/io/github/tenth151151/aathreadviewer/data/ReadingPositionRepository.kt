@@ -37,7 +37,7 @@ sealed interface ReadingPositionResult {
 
     /**
      * データベースの失敗で読めなかった。記録があるかは分からない。
-     * このときに [ReadingPositionRepository.save] で保存すると、前の記録を上書きするので、呼び出し側はその画面で保存しない。
+     * このときに [ReadingPositionRepository.save] で保存すると、前の記録があれば上書きするおそれがあるので、呼び出し側はその画面で保存しない。
      * Repository は保存を断らない。
      */
     data object Unreadable : ReadingPositionResult

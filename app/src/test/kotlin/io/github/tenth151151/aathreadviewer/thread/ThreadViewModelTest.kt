@@ -2,6 +2,7 @@ package io.github.tenth151151.aathreadviewer.thread
 
 import io.github.tenth151151.aathreadviewer.dat.DatThread
 import io.github.tenth151151.aathreadviewer.dat.Post
+import io.github.tenth151151.aathreadviewer.data.FakeReadingPositionRepository
 import io.github.tenth151151.aathreadviewer.data.FakeThreadRepository
 import io.github.tenth151151.aathreadviewer.data.LoadedThread
 import io.github.tenth151151.aathreadviewer.data.ThreadLoadException
@@ -41,7 +42,8 @@ class ThreadViewModelTest {
     fun `読み込みの間は読み込み中で、読めたら表示できるになる`() =
         runViewModelTest {
             val repository = FakeThreadRepository()
-            val viewModel = ThreadViewModel(ThreadSource.LocalDat("content://example/thread.dat"), repository)
+            val viewModel =
+                ThreadViewModel(ThreadSource.LocalDat("content://example/thread.dat"), repository, FakeReadingPositionRepository())
 
             advanceUntilIdle()
             assertEquals(ThreadUiState.Loading, viewModel.uiState.value)
@@ -59,7 +61,7 @@ class ThreadViewModelTest {
         fileName: String?,
     ): ThreadHeading {
         val repository = FakeThreadRepository()
-        val viewModel = ThreadViewModel(ThreadSource.LocalDat("content://example/thread.dat"), repository)
+        val viewModel = ThreadViewModel(ThreadSource.LocalDat("content://example/thread.dat"), repository, FakeReadingPositionRepository())
         repository.result.complete(Result.success(LoadedThread(DatThread(title = title, posts = emptyList()), fileName)))
         advanceUntilIdle()
         return (viewModel.uiState.value as ThreadUiState.Success).heading
@@ -91,7 +93,7 @@ class ThreadViewModelTest {
 
     private suspend fun TestScope.uiStateAfterFailure(error: Throwable): ThreadUiState {
         val repository = FakeThreadRepository()
-        val viewModel = ThreadViewModel(ThreadSource.LocalDat("content://example/thread.dat"), repository)
+        val viewModel = ThreadViewModel(ThreadSource.LocalDat("content://example/thread.dat"), repository, FakeReadingPositionRepository())
 
         advanceUntilIdle()
         assertEquals(ThreadUiState.Loading, viewModel.uiState.value)
@@ -140,7 +142,7 @@ class ThreadViewModelTest {
     fun `板のスレッドを渡すと板の URL とキーで板のスレッドを読み、端末の dat は読まない`() =
         runViewModelTest {
             val repository = FakeThreadRepository()
-            ThreadViewModel(ThreadSource.BoardThread(boardUrl, threadKey), repository)
+            ThreadViewModel(ThreadSource.BoardThread(boardUrl, threadKey), repository, FakeReadingPositionRepository())
 
             advanceUntilIdle()
 
@@ -152,7 +154,7 @@ class ThreadViewModelTest {
     fun `板のスレッドが読めたら見出しとレスを出し、保存できなかったことも写す`() =
         runViewModelTest {
             val repository = FakeThreadRepository()
-            val viewModel = ThreadViewModel(ThreadSource.BoardThread(boardUrl, threadKey), repository)
+            val viewModel = ThreadViewModel(ThreadSource.BoardThread(boardUrl, threadKey), repository, FakeReadingPositionRepository())
             val posts = listOf(Post.Readable(1, "n", "m", "d", "b"), Post.Unreadable(2))
             repository.boardThreadResult.complete(
                 Result.success(LoadedThread(DatThread(title = "題", posts = posts), fileName = "1700000001.dat", saveFailed = true)),
@@ -169,7 +171,7 @@ class ThreadViewModelTest {
     fun `保存できなかった知らせを出し終えたら、保存できなかったことを消す`() =
         runViewModelTest {
             val repository = FakeThreadRepository()
-            val viewModel = ThreadViewModel(ThreadSource.BoardThread(boardUrl, threadKey), repository)
+            val viewModel = ThreadViewModel(ThreadSource.BoardThread(boardUrl, threadKey), repository, FakeReadingPositionRepository())
             val posts = listOf(Post.Readable(1, "n", "m", "d", "b"))
             repository.boardThreadResult.complete(
                 Result.success(LoadedThread(DatThread(title = "題", posts = posts), fileName = null, saveFailed = true)),
@@ -188,7 +190,7 @@ class ThreadViewModelTest {
     fun `板のスレッドを取れなかったら取れない原因のエラーになる`() =
         runViewModelTest {
             val repository = FakeThreadRepository()
-            val viewModel = ThreadViewModel(ThreadSource.BoardThread(boardUrl, threadKey), repository)
+            val viewModel = ThreadViewModel(ThreadSource.BoardThread(boardUrl, threadKey), repository, FakeReadingPositionRepository())
             repository.boardThreadResult.complete(Result.failure(ThreadLoadException(ThreadLoadFailure.FetchFailed, "取れません")))
             advanceUntilIdle()
 
@@ -213,7 +215,7 @@ class ThreadViewModelTest {
         repository: FakeThreadRepository,
         initial: Result<LoadedThread> = Result.success(loaded(2)),
     ): ThreadViewModel {
-        val viewModel = ThreadViewModel(ThreadSource.BoardThread(boardUrl, threadKey), repository)
+        val viewModel = ThreadViewModel(ThreadSource.BoardThread(boardUrl, threadKey), repository, FakeReadingPositionRepository())
         repository.boardThreadResult.complete(initial)
         advanceUntilIdle()
         return viewModel
@@ -226,8 +228,18 @@ class ThreadViewModelTest {
         runViewModelTest {
             val repository = FakeThreadRepository()
 
-            assertEquals(true, ThreadViewModel(ThreadSource.BoardThread(boardUrl, threadKey), repository).canUpdate)
-            assertEquals(false, ThreadViewModel(ThreadSource.LocalDat("content://example/thread.dat"), repository).canUpdate)
+            assertEquals(
+                true,
+                ThreadViewModel(ThreadSource.BoardThread(boardUrl, threadKey), repository, FakeReadingPositionRepository()).canUpdate,
+            )
+            assertEquals(
+                false,
+                ThreadViewModel(
+                    ThreadSource.LocalDat("content://example/thread.dat"),
+                    repository,
+                    FakeReadingPositionRepository(),
+                ).canUpdate,
+            )
         }
 
     @Test
@@ -405,7 +417,7 @@ class ThreadViewModelTest {
     fun `読み込み中は更新を受けない`() =
         runViewModelTest {
             val repository = FakeThreadRepository()
-            val viewModel = ThreadViewModel(ThreadSource.BoardThread(boardUrl, threadKey), repository)
+            val viewModel = ThreadViewModel(ThreadSource.BoardThread(boardUrl, threadKey), repository, FakeReadingPositionRepository())
             advanceUntilIdle()
 
             viewModel.update()
@@ -499,7 +511,8 @@ class ThreadViewModelTest {
     fun `端末の dat では更新の操作が呼ばれても何もしない`() =
         runViewModelTest {
             val repository = FakeThreadRepository()
-            val viewModel = ThreadViewModel(ThreadSource.LocalDat("content://example/thread.dat"), repository)
+            val viewModel =
+                ThreadViewModel(ThreadSource.LocalDat("content://example/thread.dat"), repository, FakeReadingPositionRepository())
             repository.result.complete(Result.success(loaded(2)))
             advanceUntilIdle()
             val before = viewModel.uiState.value
