@@ -48,6 +48,13 @@
 #     ローカルのブランチ、origin のブランチ、マージした PR のブランチ名と完全に一致するもの
 #     (list-tmp-evidence.sh の照合と同じ)。たとえば .tmp/feature を消すと、
 #     その下の .tmp/feature/x (ブランチ feature/x の証拠) まで消えるため。
+#     下のディレクトリを探す find が失敗したときも、何も消さずに止まる。
+#   - 消す先の下 (下の階層も含む) に、戻した印のないエミュレータの設定の控えがないこと。控えは、
+#     名前が settings-before-*.txt に当たるふつうのファイル。戻した印は、<控えのパス>.restored。
+#     意味は .claude/skills/emulator-check/SKILL.md の「前の控えを確かめる」の節が正。
+#     控えを消すと、エミュレータの設定の元の値が分からなくなるため。/post-merge-cleanup の
+#     手順 2 の確かめを飛ばして呼ばれたときも、止めるため。当たった控えは、すべてのパスを出し、
+#     中身は出さない。控えを探す find が失敗したときも、何も消さずに止まる。
 #
 # 消し方:
 #   実体のディレクトリを、中身ごと rm -r で消す。-f とワイルドカードは使わない。
@@ -124,12 +131,30 @@ merged="$(gh pr view "$pr" --json headRefName -q .headRefName)" || exit 1
 local_branches="$(git for-each-ref --format='%(refname:lstrip=2)' refs/heads)" || { echo "ローカルのブランチの一覧を取れませんでした。" >&2; exit 1; }
 remote_branches="$(git for-each-ref --format='%(refname:lstrip=3)' refs/remotes/origin)" || { echo "origin のブランチの一覧を取れませんでした。" >&2; exit 1; }
 all_branches="$(printf '%s\n%s\n%s\n' "$local_branches" "$remote_branches" "$merged")"
+# find が途中で失敗したときに、途中まで見つかった結果で進まないよう、代入で終了コードを見る。
+subdirs="$(find "$target" -mindepth 1 -type d)" || { echo "下のディレクトリを探せなかったので、何も消しません: $target" >&2; exit 1; }
 nested=""
 while IFS= read -r s; do
+  # 結果が空でも <<< は空行を 1 行渡す。ブランチの一覧の空行と当たらないよう、飛ばす。
+  [ -n "$s" ] || continue
   s_rel="${s#"$base/"}"
   if printf '%s\n' "$all_branches" | grep -Fxq -- "$s_rel"; then nested="$nested $s_rel"; fi
-done < <(find "$target" -mindepth 1 -type d)
+done <<<"$subdirs"
 if [ -n "$nested" ]; then echo "下にほかのブランチの証拠があるので消しません:$nested" >&2; exit 1; fi
+
+# 消す先の下に、戻した印のないエミュレータの設定の控えがないかを調べる。
+# find が途中で失敗したときに、途中まで見つかった結果で進まないよう、代入で終了コードを見る。
+records="$(find "$target/" -type f -name 'settings-before-*.txt')" || { echo "控えを探せなかったので、何も消しません: $target" >&2; exit 1; }
+unrestored=""
+while IFS= read -r file; do
+  [ -n "$file" ] && [ ! -e "$file.restored" ] || continue
+  unrestored="$unrestored$file"$'\n'
+done <<<"$records"
+if [ -n "$unrestored" ]; then
+  echo "戻した印のない控えがあるので、何も消しません。" >&2
+  printf '%s' "$unrestored" >&2
+  exit 1
+fi
 
 rm -r -- "$target" || { echo "消せませんでした: $target" >&2; exit 1; }
 echo "消しました: $target"
