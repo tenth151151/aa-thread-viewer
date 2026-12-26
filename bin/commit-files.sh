@@ -20,8 +20,10 @@
 #   パスは、git の pathspec の記号 (*、[、:( など) を解釈させず、文字どおりに扱う。
 #
 # 出力:
-#   成功したときは、コミットの SHA、コミットに入ったファイルの一覧、コミットメッセージの全文、
+#   成功したときは、コミットの SHA、コミットに入ったファイルの件数と一覧、コミットメッセージの全文、
 #   残りの git status --porcelain を出す。
+#   一覧の見出しは「コミットに入ったファイル (<件数> 件):」。件数は、一覧の行数。名前の変更は、
+#   古いパスと新しいパスの 2 行になるので、2 件と数える。
 #   止めたときは、理由を標準エラー出力に出す。
 #
 # 終了コード:
@@ -347,9 +349,16 @@ stop_after_commit() {
 
 sha="$(git rev-parse --verify HEAD)" || stop_after_commit "SHA を読めませんでした。"
 echo "コミットの SHA: $sha"
-echo "コミットに入ったファイル:"
-git -c core.quotePath=false diff-tree --no-commit-id --name-status --no-renames -r "$sha" \
+# 件数と一覧が食い違わないよう、一覧を 1 回だけ取り、同じ結果から数える。
+files="$(git -c core.quotePath=false diff-tree --no-commit-id --name-status --no-renames -r "$sha")" \
   || stop_after_commit "ファイルの一覧を出せませんでした。"
+file_lines=()
+# 空の文字列を <<< で渡すと、空行 1 行になるので、数えない。
+if [ -n "$files" ]; then
+  mapfile -t file_lines <<<"$files" || stop_after_commit "ファイルの件数を数えられませんでした。"
+fi
+echo "コミットに入ったファイル (${#file_lines[@]} 件):"
+[ -z "$files" ] || printf '%s\n' "$files" || stop_after_commit "ファイルの一覧を出せませんでした。"
 echo "コミットメッセージ:"
 git log -1 --format=%B "$sha" || stop_after_commit "コミットメッセージを出せませんでした。"
 echo "残りの git status --porcelain:"
