@@ -47,6 +47,10 @@ sealed interface ThreadUiState {
         val isUpdating: Boolean = false,
         /** 更新が終わったときの知らせ。出し終えるまで残る。 */
         val updateNotice: UpdateNotice? = null,
+        /** 開いたときに最初に出すレス番号。記録がないときと端末の dat では 1。 */
+        val initialPosition: Int = 1,
+        /** 前に区切り線を出すレス番号。線を出さないときは null。 */
+        val unreadFrom: Int? = null,
     ) : ThreadUiState
 
     /** [failure] は、読めなかった原因。 */

@@ -7,13 +7,15 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.tenth151151.aathreadviewer.data.LoadedThread
+import io.github.tenth151151.aathreadviewer.data.ReadingPosition
+import io.github.tenth151151.aathreadviewer.data.ReadingPositionRepository
+import io.github.tenth151151.aathreadviewer.data.ReadingPositionResult
 import io.github.tenth151151.aathreadviewer.data.ThreadLoadException
 import io.github.tenth151151.aathreadviewer.data.ThreadLoadFailure
 import io.github.tenth151151.aathreadviewer.data.ThreadRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 @HiltViewModel(assistedFactory = ThreadViewModel.Factory::class)
@@ -22,9 +24,23 @@ class ThreadViewModel
     constructor(
         @Assisted private val source: ThreadSource,
         private val repository: ThreadRepository,
+        private val positionRepository: ReadingPositionRepository,
     ) : ViewModel() {
         private val _uiState = MutableStateFlow<ThreadUiState>(ThreadUiState.Loading)
         val uiState: StateFlow<ThreadUiState> = _uiState.asStateFlow()
+
+        // 記録を読めなかった画面では false にし、前の記録があれば上書きしないように、この ViewModel が生きている間は保存しない。
+        // 作り直された ViewModel は記録を読み直すので、SavedStateHandle には残さない。
+        private var savable = true
+
+        // 読んだところ。今のレスの数を超えない。
+        private var readUpTo = 0
+
+        // 画面から受けた今の位置。受ける前と、端末の dat では null。
+        private var position: ReadingPosition? = null
+
+        // 最後に保存した位置 (開いたときは、読んだ記録)。同じ位置を書き直さないために持つ。
+        private var savedPosition: ReadingPosition? = null
 
         /** 更新の操作を受けられる読む元か。読む元は途中で変わらないので、UI state には入れない。 */
         val canUpdate: Boolean = source is ThreadSource.BoardThread
@@ -33,16 +49,26 @@ class ThreadViewModel
             viewModelScope.launch {
                 _uiState.value =
                     loadSource(source).fold(
-                        onSuccess = {
-                            ThreadUiState.Success(
-                                heading = headingOf(it),
-                                posts = it.thread.posts,
-                                saveFailed = it.saveFailed,
-                            )
-                        },
+                        onSuccess = { openedState(it) },
                         onFailure = { ThreadUiState.Error((it as? ThreadLoadException)?.failure ?: ThreadLoadFailure.CannotOpen) },
                     )
             }
+        }
+
+        // 開いたときの状態を作る。板のスレッドは、記録も読み終えてから返す。
+        private suspend fun openedState(loaded: LoadedThread): ThreadUiState.Success {
+            val success = ThreadUiState.Success(heading = headingOf(loaded), posts = loaded.thread.posts, saveFailed = loaded.saveFailed)
+            val boardThread = source as? ThreadSource.BoardThread ?: return success
+            val result = positionRepository.load(boardThread.boardUrl, boardThread.threadKey)
+            savable = result != ReadingPositionResult.Unreadable
+            val position = (result as? ReadingPositionResult.Found)?.position ?: return success
+            val postCount = success.posts.size
+            savedPosition = position
+            readUpTo = position.readUpTo.coerceAtMost(postCount)
+            return success.copy(
+                initialPosition = position.lastViewed.coerceAtMost(postCount),
+                unreadFrom = unreadFrom(readUpTo, postCount),
+            )
         }
 
         private suspend fun loadSource(source: ThreadSource): Result<LoadedThread> =
@@ -84,11 +110,12 @@ class ThreadViewModel
             _uiState.value = started
             viewModelScope.launch {
                 val result = repository.updateBoardThread(boardThread.boardUrl, boardThread.threadKey)
-                _uiState.update { current -> updated(current, result) }
+                // 読めなかった画面では記録を読むので中断する。その間も更新の途中のままなので、ほかの操作で状態は変わらない。
+                _uiState.value = updated(_uiState.value, result)
             }
         }
 
-        private fun updated(
+        private suspend fun updated(
             current: ThreadUiState,
             result: Result<LoadedThread>,
         ): ThreadUiState =
@@ -101,11 +128,15 @@ class ThreadViewModel
                     result.fold(
                         onSuccess = {
                             val added = it.thread.posts.size - current.posts.size
+                            // 線の場所は、更新が成功したこのときに決め直す。
+                            readUpTo = readUpTo.coerceAtMost(it.thread.posts.size)
                             ThreadUiState.Success(
                                 heading = headingOf(it),
                                 posts = it.thread.posts,
                                 saveFailed = it.saveFailed,
                                 updateNotice = if (added > 0) UpdateNotice.NewPosts(added) else UpdateNotice.NoNewPosts,
+                                initialPosition = current.initialPosition,
+                                unreadFrom = unreadFrom(readUpTo, it.thread.posts.size),
                             )
                         },
                         onFailure = { current.copy(isUpdating = false, updateNotice = UpdateNotice.Failed(failureOf(it))) },
@@ -114,7 +145,7 @@ class ThreadViewModel
 
                 is ThreadUiState.Error -> {
                     result.fold(
-                        onSuccess = { ThreadUiState.Success(heading = headingOf(it), posts = it.thread.posts, saveFailed = it.saveFailed) },
+                        onSuccess = { openedState(it) },
                         onFailure = { ThreadUiState.Error(failureOf(it)) },
                     )
                 }
@@ -138,6 +169,24 @@ class ThreadViewModel
             if (current is ThreadUiState.Success) {
                 _uiState.value = current.copy(saveFailed = false)
             }
+        }
+
+        /**
+         * 画面に出ている位置 [shown] を受ける。[ReadingPosition.readUpTo] は今の画面で下端まで出たレスの番号で、読んだところは小さくしない。
+         * 板のスレッドを出していないときは、何もしない。保存はしない ([savePosition] で保存する)。
+         */
+        fun positionShown(shown: ReadingPosition) {
+            if (source !is ThreadSource.BoardThread || _uiState.value !is ThreadUiState.Success) return
+            readUpTo = maxOf(readUpTo, shown.readUpTo)
+            position = ReadingPosition(lastViewed = shown.lastViewed, readUpTo = readUpTo)
+        }
+
+        /** 最後に受けた位置を保存する。位置を受けていないときと、前に保存した位置と同じときは、何もしない。 */
+        fun savePosition() {
+            val boardThread = source as? ThreadSource.BoardThread ?: return
+            val current = position?.takeIf { savable && it != savedPosition } ?: return
+            savedPosition = current
+            positionRepository.save(boardThread.boardUrl, boardThread.threadKey, current)
         }
 
         // タイトルを優先し、なければファイル名を見出しにする。

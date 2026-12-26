@@ -11,6 +11,7 @@ MVVM + UDF (単方向データフロー) で作ります。
 - ViewModel は画面ごとに置きます。置くのは、画面が状態を持つときか、データ層とやり取りする操作があるときです。再利用する小さな UI の部品には置きません。
   - ここでの状態は、画面に表示するデータなどの、画面の UI state です。スクロールの位置や開け閉めのフラグのような UI 要素の状態 (`remember` や `rememberSaveable` で Composable に持つもの) は入りません。UI 要素の状態は Composable に置いてよく、それだけでは ViewModel を置く理由にしません。公式の state holder のページが、UI 要素の状態を Composable や普通のクラスの state holder に持たせるものとし、UI のロジックを UI の中に直接書くことも認めているためです。
   - ただし、UI 要素の状態でも、ViewModel のビジネスロジックが読んだり書いたりするものは、ViewModel に上げて UI state に含めます。ビジネスロジックが読み書きしないものは、Composable に置きます。例は、板一覧の、板を足すダイアログの開け閉めです。`addBoard` が、ダイアログが開いていないときの操作を受けず (読む)、足せたときにダイアログを閉じる (書く) ため、足している途中か、足せなかった理由と一緒に `BoardListUiState` に持っています。公式の state hoisting のページは、ビジネスロジックが読み書きする UI 要素の状態を、画面の state holder に上げてよいとしています。本プロジェクトでは、これを上げる決まりにします。ダイアログの開け閉めと、足している途中か、足せなかった理由を、1 つの UI state で一緒に扱えるようにするためです。ビジネスロジックで使わない UI 要素の状態は、上げません。
+    - スクロールの位置 (`LazyListState`) は、画面が計算した番号などの値を ViewModel のビジネスロジックが使うときも、Composable に置いたままにします。ViewModel は、その値だけをメソッドで受け取り、受け取るたびに UI state を更新しません。公式の state hoisting のページは、`LazyListState` を、当てる UI のロジックに要る高さまで上げるとし ("`LazyListState` is hoisted as high as required for the UI logic that has to be applied.")、例でも Composable に置いています。計算した値だけを ViewModel に渡す形は、このページには書かれていないので、本プロジェクトの決まりです。例は `ThreadViewModel` で、詳細は `.claude/rules/architecture-details.md` の「スレッドの読んだ位置」の節にあります。
 - プロセスが作り直されたあとに戻したい画面の状態は、次のように保存します。
   - ViewModel が持つ状態 (ビジネスロジックで使うもの。上の、ビジネスロジックが読み書きする UI 要素の状態を含みます) のうち、作り直されたあとに戻したいものは、`SavedStateHandle` に保存します。何を保存するかは、画面ごとに決めます (詳細は `.claude/rules/architecture-details.md` の「プロセスが作り直されたあとに戻す状態」の節)。`SavedStateHandle` は、ViewModel のコンストラクタで受け取ります。`@HiltViewModel` と `@Inject constructor` の ViewModel (`BoardListViewModel`) は、`SavedStateHandle` を引数に足すだけで、ほかの注釈は要りません。assisted injection (`@AssistedInject`。`ThreadViewModel`) の ViewModel で `SavedStateHandle` を受け取れるかは、確かめていません。
   - UI 要素の状態 (入れかけの文字など。UI のロジックで使うもの) は、Composable の `rememberSaveable` で保存します。
@@ -26,7 +27,7 @@ MVVM + UDF (単方向データフロー) で作ります。
   - 画面を切り替える前にビジネスロジック (確かめごとなど) が要るときは、操作を ViewModel のメソッドで受け、結果を UI state に反映します。画面はその UI state を見て、切り替えます (呼び出し元のラムダを呼びます)。ViewModel は画面を切り替えず、UI にイベントも送りません。
     - 切り替え (呼び出し元のラムダを呼ぶこと) は、Composable の本体で直接呼ばず、`LaunchedEffect` の中で呼びます。本体で呼ぶと、組み直すたびに呼ばれて、同じ画面が何度もバックスタックに積まれるためです。呼び出し元のラムダは、`rememberUpdatedState` で持ちます。公式の UI events のページの例も、この形です。
     - 切り替えたあとに、戻ってきたときにまた切り替わらないようにします。ViewModel は画面のエントリーにスコープしていて、次の画面にいる間も残るので、ViewModel の UI state だけで切り替えを決めると、戻ってきたときにまた切り替わるためです。公式のページは、元の画面がバックスタックに残るときは、切り替えるかどうかを示す追加の状態を UI に持つとしています (画面の切り替えのロジックは UI の関心ごとであるため)。例では、操作を受けたときに `rememberSaveable` のフラグを true にし、フラグが true の間だけ UI state を見て切り替え、切り替える直前にフラグを false に戻しています。このフラグと上の `LaunchedEffect` は、UI state を集める `XxxScreen` に置き、状態を持たない `XxxContent` には置きません。
-  - それ以外の操作 (状態を変える操作、データ層とやり取りする操作) は、ViewModel のメソッドで受けます。ただし、UI 要素の状態だけを変える操作 (開け閉めの切り替えなど) は、Composable の中で扱ってかまいません。ただし、ビジネスロジックが読んだり書いたりする UI 要素の状態を変える操作は除きます (「画面の設計」の節の、ViewModel に上げる項目)。
+  - それ以外の操作 (状態を変える操作、データ層とやり取りする操作) は、ViewModel のメソッドで受けます。ただし、UI 要素の状態だけを変える操作 (開け閉めの切り替えなど) は、Composable の中で扱ってかまいません。ただし、ビジネスロジックが読んだり書いたりする UI 要素の状態を変える操作は除きます (「画面の設計」の節の、ViewModel に上げる項目。その下のスクロールの位置の項目に当たるものは、除かずに Composable の中で扱います)。
 - 知らせ (取り直しの失敗、保存できなかったことなど) は、UI state に持たせます。画面 (`XxxScreen`) の `LaunchedEffect` で Snackbar に出し、出し終えたら ViewModel のメソッドを呼んで、UI state から消してもらいます (`ThreadListScreen` の `NoticeEffects` と `ThreadListViewModel.refreshFailureShown()` と `loadFailureShown()` と `saveFailedShown()`、`ThreadScreen` の `NoticeEffects` と `ThreadViewModel.updateNoticeShown()` と `saveFailedShown()`)。「公式の推奨のうち、特に守るものは次のとおりです」の箇条書きの「ViewModel から UI にイベントを送りません」の項に沿う形です。
   - 出し終える前にほかの画面へ移ったときに、同じ知らせがもう一度出ることと、確かめた事実は、`.claude/rules/architecture-details.md` の「知らせ」の節にあります。
 - UI state を sealed にするか data class にするかは、画面ごとに決めます。
@@ -115,6 +116,8 @@ Hilt を使い、コンストラクタ注入を守ります。
   - enum の保存: `BoardType` などの enum は、Room に定数の名前の文字列で保存されます (`TypeConverter` はなく、スキーマの JSON で `type` 列は `TEXT` です)。保存した値が読めなくなるので、定数の名前を変えません。
 - `OkHttpClient` は、アプリで 1 つにし、`di/NetworkModule` の `@Singleton` の `@Provides` で渡します。接続のプールとスレッドのプールをクライアントごとに持つので、使い回します。https から http への転送を追うと、暗号化されない通信に落ちるので、スキームをまたぐ転送は追いません (`followSslRedirects(false)`)。呼び出し全体のタイムアウトは 30 秒にします (`callTimeout`)。OkHttp 5.5.1 の `callTimeoutMillis` の KDoc は、既定では呼び出し全体のタイムアウトがなく、呼び出しの中の接続、書き込み、読み込みにはある (既定は各 10 秒) としています。本文を少しずつ返すサーバーだと、読み込みの上限の大きさまで終わらないおそれがあるためです (この挙動は確かめていません)。
   - dat の取得だけ、呼び出しごとのタイムアウトを 120 秒にします。理由と詳細は、`.claude/rules/architecture-details.md` の「dat の取得のタイムアウト」の節にあります。
+- 画面より長く続ける処理 (呼び出し側のコルーチンが取り消されても終えるもの) は、Repository が、qualifier `@ApplicationScope` の `CoroutineScope` をコンストラクタで受け取って起こします。scope は `di/CoroutineScopeModule` の `@Singleton` の `@Provides` で渡し、引数に既定値を付けません。公式のデータ層のページが、Repository は自分で scope を作らず、コンストラクタで受け取るとしているためです。詳細は、`.claude/rules/architecture-details.md` の「画面より長く続ける処理」の節にあります。
+- Room のデータベースの version を上げるときは、保存してあるデータを残す移行を付けます。`fallbackToDestructiveMigration` の類い (データを消して作り直す設定) は使いません。移行は、JVM のテストで確かめます (`.claude/rules/architecture-details.md` の「テスト」の節)。
 - 板のデータのディレクトリ (`filesDir/boards`) は、qualifier `@BoardsDirectory` を付けた `File` で、`DataModule` の `@Provides` から渡します。データ源が `Context` に頼らず、JVM のテストで本物のファイルを書けるようにするためです。
 - Hilt の Module は、`di/` に置きます。`@InstallIn(SingletonComponent::class)` を付けます。
 - 同じ型の束縛が複数あるときは、qualifier で区別します (ディスパッチャーは、「層」の節の「スレッドの切り替え」のとおり `@Dispatcher(AatvDispatchers.IO)` です)。`Context` が要るときは、`@ApplicationContext` で受け取ります。
@@ -145,9 +148,9 @@ Fake を使います。
 
 - Fake に差し替えられるよう、ViewModel は Repository の interface に依存します。
 - `FakeXxxRepository` を、テスト用のソースセット (`app/src/test/kotlin/`) に置き、ViewModel のコンストラクタに渡します。Fake の名前は、Repository の interface の名前の前に `Fake` を付けます (`ThreadRepository` なら `FakeThreadRepository`)。
-- Repository のテストでは、データ源の Fake を、Repository のコンストラクタに渡します。名前は同じく interface の名前の前に `Fake` を付けます (`FakeDatSource`、`FakeHttpSource`、`FakeBoardStore`、`FakeBoardFileStore`)。
+- Repository のテストでは、データ源の Fake を、Repository のコンストラクタに渡します。名前は同じく interface の名前の前に `Fake` を付けます (`FakeDatSource`、`FakeHttpSource`、`FakeBoardStore`、`FakeBoardFileStore`、`FakeReadingPositionStore`)。
 - データ源の実装は、Fake ではなく、本物に近い相手で確かめます。
-  - `OkHttpSource`、`FileBoardFileStore`、`BoardDao` と `RoomBoardStore` の確かめ方は、`.claude/rules/architecture-details.md` の「テスト」の節にあります。
+  - `OkHttpSource`、`FileBoardFileStore`、`BoardDao` と `RoomBoardStore` と `RoomReadingPositionStore` の確かめ方は、`.claude/rules/architecture-details.md` の「テスト」の節にあります。
 - ViewModel のテストは、コルーチンのテスト用のライブラリ (`kotlinx-coroutines-test`) を使います。書き方は、`/tdd` スキル (`.claude/skills/tdd/SKILL.md`) の「ViewModel のテスト」の節にあります。
 - モックのライブラリは、使いません。Fake では書きにくいと分かったときだけ、ユーザーに相談します。
 - `StateFlow` は、`value` で検証できる形にします。`stateIn(…, SharingStarted.WhileSubscribed(…), …)` で作った `StateFlow` は、集める側がいないと `value` が初期値のままになります。その場合の空の collector の用意の仕方は、`/tdd` スキルの「ViewModel のテスト」の節にあります (出典は `docs/architecture-sources.md` の「出典」の節の Flow のテストのページ)。

@@ -97,7 +97,7 @@ class DefaultBoardRepository
                     null
                 }
             try {
-                boardStore.delete(url)
+                boardStore.delete(url, deleteReadingPositions = deleteData)
             } catch (_: SQLiteException) {
                 return DeleteBoardResult.Failed
             }

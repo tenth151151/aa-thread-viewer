@@ -1,6 +1,8 @@
 package io.github.tenth151151.aathreadviewer.data
 
 import androidx.room3.Room
+import androidx.room3.useWriterConnection
+import androidx.sqlite.SQLiteException
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -76,8 +78,73 @@ class RoomBoardStoreTest {
             store.insert(a)
             store.insert(b)
 
-            store.delete(a.url)
+            store.delete(a.url, deleteReadingPositions = false)
 
             assertEquals(listOf(b), store.observeAll().first())
         }
+
+    @Test
+    fun `記録も消して板を消すと、その板の記録だけが消える`() =
+        runTest {
+            val a = Board("https://example.com/a/", "A", BoardType.ZeroChannelPlus)
+            val b = Board("https://example.com/b/", "B", BoardType.ZeroChannelPlus)
+            store.insert(a)
+            store.insert(b)
+            savePosition(a.url, "100")
+            savePosition(a.url, "200")
+            savePosition(b.url, "100")
+
+            store.delete(a.url, deleteReadingPositions = true)
+
+            assertEquals(listOf(b), store.observeAll().first())
+            assertFalse(hasPosition(a.url, "100"))
+            assertFalse(hasPosition(a.url, "200"))
+            assertTrue(hasPosition(b.url, "100"))
+        }
+
+    @Test
+    fun `記録を残して板を消すと、記録は残る`() =
+        runTest {
+            val a = Board("https://example.com/a/", "A", BoardType.ZeroChannelPlus)
+            store.insert(a)
+            savePosition(a.url, "100")
+
+            store.delete(a.url, deleteReadingPositions = false)
+
+            assertTrue(hasPosition(a.url, "100"))
+        }
+
+    @Test
+    fun `板の一覧の行か記録の片方を消せないときは、どちらも残す`() =
+        runTest {
+            val a = Board("https://example.com/a/", "A", BoardType.ZeroChannelPlus)
+            store.insert(a)
+            savePosition(a.url, "100")
+
+            // 消す順番によらず確かめるため、片方ずつ、削除を失敗させる。
+            listOf("reading_positions", "boards").forEach { table ->
+                execute("CREATE TRIGGER fail_delete BEFORE DELETE ON $table BEGIN SELECT RAISE(ABORT, 'fail'); END")
+
+                val result = runCatching { store.delete(a.url, deleteReadingPositions = true) }
+
+                assertTrue(result.exceptionOrNull() is SQLiteException)
+                assertEquals(listOf(a), store.observeAll().first())
+                assertTrue(hasPosition(a.url, "100"))
+                execute("DROP TRIGGER fail_delete")
+            }
+        }
+
+    private suspend fun execute(sql: String) {
+        database.useWriterConnection { connection -> connection.usePrepared(sql) { it.step() } }
+    }
+
+    private suspend fun savePosition(
+        boardUrl: String,
+        threadKey: String,
+    ) = database.readingPositionDao().upsert(ReadingPositionEntity(boardUrl, threadKey, 1, 2))
+
+    private suspend fun hasPosition(
+        boardUrl: String,
+        threadKey: String,
+    ): Boolean = database.readingPositionDao().find(boardUrl, threadKey) != null
 }

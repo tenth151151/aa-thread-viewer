@@ -28,8 +28,11 @@ class RoomBoardStore
             dao.rename(url, displayName)
         }
 
-        override suspend fun delete(url: String) {
-            dao.delete(url)
+        override suspend fun delete(
+            url: String,
+            deleteReadingPositions: Boolean,
+        ) {
+            if (deleteReadingPositions) dao.deleteWithReadingPositions(url) else dao.delete(url)
         }
 
         private companion object {
