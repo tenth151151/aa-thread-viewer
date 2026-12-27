@@ -46,6 +46,9 @@
 #     で得た場所に、MERGE_HEAD、CHERRY_PICK_HEAD、REVERT_HEAD、rebase-merge、rebase-apply、
 #     sequencer のどれかがある。index が HEAD と同じでも、マージの途中でコミットすると、
 #     マージコミットができるため。
+#   - 今いるブランチが main (git symbolic-ref -q HEAD の出力が refs/heads/main) のときと、どのブランチ
+#     にもいない (detached HEAD。同じコマンドが終了コード 1) とき。ブランチの切り忘れに気づかずに、
+#     コミットが載るのを防ぐため。rebase の途中の detached HEAD は、上の途中の確かめに先に当たる。
 #   - index が空でないとき。当たった行をそのまま出す。次のどちらかで見つける。
 #     - git diff --cached --name-only に、ファイルが 1 つでもある。
 #     - git status --porcelain --no-renames の出力に、grep -E '^[^ ?!]|^.A' に当たる行がある。
@@ -140,6 +143,17 @@ for name in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD rebase-merge rebase-apply se
   [ ! -e "$state_path" ] \
     || stop_check "マージ、cherry-pick、revert、rebase のどれかの途中です ($name があります)。"
 done
+
+# --- main にも detached HEAD にもいないか ---
+
+# git symbolic-ref -q は、HEAD がブランチを指していないとき、何も出さずに終了コード 1 で終わる。
+branch="$(git symbolic-ref -q HEAD)"
+rc=$?
+case "$rc" in
+  0) [ "$branch" != refs/heads/main ] || stop_check "main にいます。main にはコミットしません。" ;;
+  1) stop_check "どのブランチにもいません (detached HEAD)。detached HEAD にはコミットしません。" ;;
+  *) stop_unknown "git symbolic-ref が失敗しました。" ;;
+esac
 
 # --- index が空か ---
 
