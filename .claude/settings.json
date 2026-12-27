@@ -4,6 +4,17 @@
     "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/bin/statusline.sh\""
   },
   "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "WebFetch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/bin/block-m3-web-fetch.sh\""
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "matcher": "Write|Edit|MultiEdit|NotebookEdit",

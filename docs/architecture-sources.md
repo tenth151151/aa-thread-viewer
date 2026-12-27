@@ -39,6 +39,10 @@ Android の設計の決まり (`.claude/rules/architecture.md` と `.claude/rule
 - OkHttp 5.5.1 の `OkHttpClient` (共有): https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/OkHttpClient.kt
 - Material の Snackbar (material-components-android の docs): https://github.com/material-components/material-components-android/blob/master/docs/components/Snackbar.md
 
-Material Design の資料は、m3.material.io を web-fetch で読もうとすると、本文が取れずタイトルだけでした (2 回試しました)。material-components-android の `docs/components/` の Snackbar のページ (Markdown) は、本文が読めました。ほかのコンポーネントのページは確かめていません。
+Material Design の資料は、m3.material.io を web-fetch で読もうとすると、本文が取れずタイトルだけでした (3 回試しました)。material-components-android の `docs/components/` の Snackbar のページ (Markdown) は、本文が読めました。
+
+Claude Code の WebFetch は、`bin/block-m3-web-fetch.sh` のフックが、m3.material.io を読む前に止め、代わりの資料を伝えます。効くのは Claude Code の WebFetch だけで、`curl` などには効きません。`jq` がないときは止めません。Claude Code 2.1.358 で、使い捨てのディレクトリで `claude -p` を各 1 回実行し、サブエージェント (`web-fetch`) の WebFetch でも、m3.material.io は止まって理由が返り、example.com は止まりませんでした。
+
+material-components-android の `docs/components/` のファイル名は、コンポーネント名と違うことがあります。`BadgeDrawable.md` (見出しは Badges)、`List.md` (見出しは Lists)、`Snackbar.md` があります。`BadgeDrawable.md` は、raw.githubusercontent.com の URL を web-fetch で読めました (1 回)。`List.md` は、raw.githubusercontent.com から `curl` で取れることだけを確かめました。`List.md` を web-fetch で読めるかは、確かめていません。ほかのコンポーネントのページは確かめていません。
 
 Hilt、KSP、androidx.hilt、Room の版と、ビルドの結果は、このリポジトリで確かめたものです (`.claude/rules/build-upgrades.md` の「Hilt の注意」と「Room の注意」の節)。公式のページに書いてあることではありません。
