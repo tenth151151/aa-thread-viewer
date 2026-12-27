@@ -4,6 +4,8 @@ import androidx.sqlite.SQLiteException
 import io.github.tenth151151.aathreadviewer.di.ApplicationScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -15,7 +17,7 @@ class DefaultReadingPositionRepository
         private val store: ReadingPositionStore,
         @ApplicationScope private val scope: CoroutineScope,
     ) : ReadingPositionRepository {
-        // 待っている順に取れる (kotlinx.coroutines の Mutex は公平である) ので、読み書きは受けた順に行う。
+        // 待っている順に取れる (kotlinx.coroutines の Mutex は公平である) ので、保存と、スレッド 1 つの記録の読み出し (`load`) は、受けた順に行う。
         private val mutex = Mutex()
 
         override suspend fun load(
@@ -28,6 +30,13 @@ class DefaultReadingPositionRepository
                 } catch (_: SQLiteException) {
                     ReadingPositionResult.Unreadable
                 }
+            }
+
+        // データベースの失敗だけを受ける。ほかの例外 (`CancellationException` を含む) は投げ直す。
+        override fun observeByBoard(boardUrl: String): Flow<Map<String, ReadingPosition>> =
+            store.observeByBoard(boardUrl).catch {
+                if (it !is SQLiteException) throw it
+                emit(emptyMap())
             }
 
         override fun save(

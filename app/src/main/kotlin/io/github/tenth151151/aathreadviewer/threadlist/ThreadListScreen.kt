@@ -3,6 +3,7 @@ package io.github.tenth151151.aathreadviewer.threadlist
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -47,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.tenth151151.aathreadviewer.R
 import io.github.tenth151151.aathreadviewer.dat.SubjectEntry
+import io.github.tenth151151.aathreadviewer.data.ReadingPosition
 import io.github.tenth151151.aathreadviewer.data.ThreadListFailure
 import io.github.tenth151151.aathreadviewer.ui.theme.AAThreadViewerTheme
 
@@ -231,12 +233,7 @@ private fun LoadedBodyView(
 ) {
     when (val body = uiState.body) {
         LoadedBody.Threads -> {
-            ThreadList(
-                threads = uiState.threads,
-                pastLogs = uiState.pastLogs,
-                savedThreadKeys = uiState.savedThreadKeys,
-                onOpenThread = onOpenThread,
-            )
+            ThreadList(uiState = uiState, onOpenThread = onOpenThread)
         }
 
         LoadedBody.Empty -> {
@@ -258,29 +255,32 @@ private fun LoadedBodyView(
 
 @Composable
 private fun ThreadList(
-    threads: List<SubjectEntry>,
-    pastLogs: List<PastLogItem>,
-    savedThreadKeys: Set<String>,
+    uiState: ThreadListUiState.Loaded,
     onOpenThread: (threadKey: String) -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 16.dp),
     ) {
-        val keys = threadItemKeys(threads)
-        itemsIndexed(threads, key = { index, _ -> keys[index] }) { _, thread ->
+        val keys = threadItemKeys(uiState.threads)
+        itemsIndexed(uiState.threads, key = { index, _ -> keys[index] }) { _, thread ->
+            val counts = uiState.countsOf(thread)
             ThreadRow(
                 title = thread.title,
-                trailing = stringResource(R.string.thread_list_response_count, thread.responseCount),
-                isSaved = thread.key in savedThreadKeys,
+                trailing = stringResource(R.string.thread_list_response_count, counts.responseCount),
+                unreadCount = counts.unreadCount,
+                unreadWidthSample = 0,
+                isSaved = thread.key in uiState.savedThreadKeys,
                 onClick = { onOpenThread(thread.key) },
             )
         }
         // 過去ログは保存した dat なので、保存済みの印はいつも付ける。
-        items(pastLogs, key = { pastLogItemKey(it.key) }) { pastLog ->
+        items(uiState.pastLogs, key = { pastLogItemKey(it.key) }) { pastLog ->
             ThreadRow(
                 title = pastLog.title,
                 trailing = stringResource(R.string.thread_list_past_log),
+                unreadCount = uiState.unreadCountOf(pastLog),
+                unreadWidthSample = PAST_LOG_UNREAD_WIDTH_SAMPLE,
                 isSaved = true,
                 onClick = { onOpenThread(pastLog.key) },
             )
@@ -288,10 +288,15 @@ private fun ThreadList(
     }
 }
 
+// 過去ログの行が未読の数の幅を取るのに使う数。4 桁分の幅にする。5 桁以上は対象にしない。
+private const val PAST_LOG_UNREAD_WIDTH_SAMPLE = 9999
+
 @Composable
 private fun ThreadRow(
     title: String,
     trailing: String,
+    unreadCount: Int?,
+    unreadWidthSample: Int,
     isSaved: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -321,7 +326,25 @@ private fun ThreadRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        Text(text = trailing, style = MaterialTheme.typography.bodySmall)
+        Column(horizontalAlignment = Alignment.End) {
+            Text(text = trailing, style = MaterialTheme.typography.bodySmall)
+            // 未読の数の場所は、同じ書式の見えない文字で取り、未読の有無で行の高さが変わらないようにする。見えない文字は、読み上げに出さない。
+            // 過去ログの行は 4 桁分の幅をいつも取る。未読の数が出ても題名の幅が変わらず、題名の折り返しと行の高さが変わらないようにするため。
+            Box(contentAlignment = Alignment.TopEnd) {
+                Text(
+                    text = stringResource(R.string.thread_list_unread_count, unreadWidthSample),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.alpha(0f).clearAndSetSemantics {},
+                )
+                if (unreadCount != null) {
+                    Text(
+                        text = stringResource(R.string.thread_list_unread_count, unreadCount),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -345,10 +368,24 @@ private fun PreviewContent(uiState: ThreadListUiState) {
     }
 }
 
+// 1 行目は未読がある行、2 行目は記録がない行、3 行目は未読がない行。
+private val previewPositions =
+    mapOf(
+        "1700000001" to ReadingPosition(lastViewed = 100, readUpTo = 108, datPostCount = 120),
+        "1700000003" to ReadingPosition(lastViewed = 45, readUpTo = 45, datPostCount = 45),
+        "1600000002" to ReadingPosition(lastViewed = 1, readUpTo = 0, datPostCount = 1000),
+    )
+
 @Preview(showBackground = true)
 @Composable
 private fun ThreadListContentPreview() {
-    PreviewContent(ThreadListUiState.Loaded(previewThreads, savedThreadKeys = setOf("1700000001", "1700000003")))
+    PreviewContent(
+        ThreadListUiState.Loaded(
+            previewThreads,
+            savedThreadKeys = setOf("1700000001", "1700000003"),
+            readingPositions = previewPositions,
+        ),
+    )
 }
 
 private val previewPastLogs =
@@ -360,7 +397,7 @@ private val previewPastLogs =
 @Preview(showBackground = true)
 @Composable
 private fun ThreadListContentPastLogsPreview() {
-    PreviewContent(ThreadListUiState.Loaded(previewThreads, pastLogs = previewPastLogs))
+    PreviewContent(ThreadListUiState.Loaded(previewThreads, pastLogs = previewPastLogs, readingPositions = previewPositions))
 }
 
 @Preview(showBackground = true)

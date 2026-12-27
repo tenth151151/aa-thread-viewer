@@ -65,6 +65,7 @@
     <string name="thread_list_empty">スレッドがありません。</string>
     <string name="thread_list_response_count">%1$d レス</string>
     <string name="thread_list_past_log">過去ログ</string>
+    <string name="thread_list_unread_count">未読 %1$d</string>
     <string name="thread_list_refresh_failed">取り直せませんでした。%1$s</string>
 
     <string name="board_list_font_license">フォントのライセンス</string>

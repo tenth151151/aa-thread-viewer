@@ -12,4 +12,6 @@ data class ReadingPositionEntity(
     val threadKey: String,
     val lastViewedNumber: Int,
     val readUpToNumber: Int,
+    // 保存したときの dat のレス数 (読めなかったレスも含む)。この列がない版で保存した記録は null である。
+    val datPostCount: Int?,
 )

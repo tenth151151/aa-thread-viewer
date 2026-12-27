@@ -1,6 +1,8 @@
 package io.github.tenth151151.aathreadviewer.data
 
-/** 板のスレッドごとの記録 (最後に見ていた位置と、読んだところ) を扱う Repository。 */
+import kotlinx.coroutines.flow.Flow
+
+/** 板のスレッドごとの記録 (最後に見ていた位置、読んだところ、dat のレス数) を扱う Repository。 */
 interface ReadingPositionRepository {
     /**
      * 板 [boardUrl] (`Board.url`) のスレッド [threadKey] の記録を返す。
@@ -14,7 +16,13 @@ interface ReadingPositionRepository {
     ): ReadingPositionResult
 
     /**
-     * 板 [boardUrl] のスレッド [threadKey] の記録を [position] で上書きする保存を受けて、書き終えるのを待たずに戻る。2 つの番号は、比べずにそのまま書く。
+     * 板 [boardUrl] の記録を、スレッドのキーごとの Map で出す。記録が変わるたびに、新しい Map を出す。
+     * データベースの失敗 ([androidx.sqlite.SQLiteException]) で読めなかったときは、空の Map を 1 回出して終わる。集め直すと読み直す。
+     */
+    fun observeByBoard(boardUrl: String): Flow<Map<String, ReadingPosition>>
+
+    /**
+     * 板 [boardUrl] のスレッド [threadKey] の記録を [position] で上書きする保存を受けて、書き終えるのを待たずに戻る。[position] の値は、比べずにそのまま書く。
      * 受けた保存は、呼び出し側のコルーチンが取り消されても書き終える。何度も呼んだときは、最後に渡した値が残る。
      * データベースの失敗 ([androidx.sqlite.SQLiteException]) で保存できなかったことは、知らせない。
      */
