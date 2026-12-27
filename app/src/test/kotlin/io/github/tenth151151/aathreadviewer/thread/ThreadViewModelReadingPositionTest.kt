@@ -148,7 +148,7 @@ class ThreadViewModelReadingPositionTest {
             assertEquals(emptyList<Triple<String, String, ReadingPosition>>(), positions.saved)
             viewModel.savePosition()
 
-            assertEquals(listOf(Triple(boardUrl, threadKey, ReadingPosition(3, 5))), positions.saved)
+            assertEquals(listOf(Triple(boardUrl, threadKey, ReadingPosition(3, 5, datPostCount = 10))), positions.saved)
         }
 
     @Test
@@ -160,7 +160,7 @@ class ThreadViewModelReadingPositionTest {
             viewModel.positionShown(ReadingPosition(lastViewed = 1, readUpTo = 2))
             viewModel.savePosition()
 
-            assertEquals(listOf(ReadingPosition(1, 7)), savedValues(positions))
+            assertEquals(listOf(ReadingPosition(1, 7, datPostCount = 10)), savedValues(positions))
         }
 
     @Test
@@ -186,7 +186,7 @@ class ThreadViewModelReadingPositionTest {
             viewModel.positionShown(ReadingPosition(lastViewed = 2, readUpTo = 3))
             viewModel.savePosition()
 
-            assertEquals(listOf(ReadingPosition(2, 4)), savedValues(positions))
+            assertEquals(listOf(ReadingPosition(2, 4, datPostCount = 10)), savedValues(positions))
         }
 
     @Test
@@ -210,7 +210,53 @@ class ThreadViewModelReadingPositionTest {
             viewModel.positionShown(ReadingPosition(lastViewed = 8, readUpTo = 9))
             viewModel.savePosition()
 
-            assertEquals(listOf(ReadingPosition(8, 10)), savedValues(positions))
+            assertEquals(listOf(ReadingPosition(8, 10, datPostCount = 10)), savedValues(positions))
+        }
+
+    @Test
+    fun `位置が記録と同じでも、記録にレス数がなければ、レス数を入れて保存する`() =
+        runViewModelTest {
+            val positions = found(lastViewed = 3, readUpTo = 7)
+            val viewModel = opened(positions)
+
+            viewModel.positionShown(ReadingPosition(lastViewed = 3, readUpTo = 7))
+            viewModel.savePosition()
+
+            assertEquals(listOf(ReadingPosition(3, 7, datPostCount = 10)), savedValues(positions))
+        }
+
+    @Test
+    fun `位置もレス数も記録と同じときは、保存しない`() =
+        runViewModelTest {
+            val positions =
+                FakeReadingPositionRepository(
+                    CompletableDeferred(ReadingPositionResult.Found(ReadingPosition(3, 7, datPostCount = 10))),
+                )
+            val viewModel = opened(positions)
+
+            viewModel.positionShown(ReadingPosition(lastViewed = 3, readUpTo = 7))
+            viewModel.savePosition()
+
+            assertEquals(emptyList<ReadingPosition>(), savedValues(positions))
+        }
+
+    @Test
+    fun `更新でレスが増えたあと、新しい位置を受けずに保存しても、新しいレス数で保存する`() =
+        runViewModelTest {
+            val repository = FakeThreadRepository()
+            val positions = FakeReadingPositionRepository()
+            val viewModel = opened(positions, repository = repository)
+            viewModel.positionShown(ReadingPosition(lastViewed = 2, readUpTo = 4))
+            viewModel.savePosition()
+
+            update(viewModel, repository, Result.success(loaded(12)))
+            viewModel.savePosition()
+            viewModel.savePosition()
+
+            assertEquals(
+                listOf(ReadingPosition(2, 4, datPostCount = 10), ReadingPosition(2, 4, datPostCount = 12)),
+                savedValues(positions),
+            )
         }
 
     // --- 読めなかったとき ---
@@ -295,7 +341,7 @@ class ThreadViewModelReadingPositionTest {
             viewModel.savePosition()
 
             assertEquals(null, success(viewModel).unreadFrom)
-            assertEquals(listOf(ReadingPosition(2, 5)), savedValues(positions))
+            assertEquals(listOf(ReadingPosition(2, 5, datPostCount = 5)), savedValues(positions))
         }
 
     @Test
@@ -330,7 +376,7 @@ class ThreadViewModelReadingPositionTest {
             assertEquals(8, success(viewModel).unreadFrom)
             viewModel.positionShown(ReadingPosition(lastViewed = 4, readUpTo = 6))
             viewModel.savePosition()
-            assertEquals(listOf(ReadingPosition(4, 7)), savedValues(positions))
+            assertEquals(listOf(ReadingPosition(4, 7, datPostCount = 10)), savedValues(positions))
         }
 
     @Test

@@ -141,7 +141,7 @@ class RoomBoardStoreTest {
     private suspend fun savePosition(
         boardUrl: String,
         threadKey: String,
-    ) = database.readingPositionDao().upsert(ReadingPositionEntity(boardUrl, threadKey, 1, 2))
+    ) = database.readingPositionDao().upsert(ReadingPositionEntity(boardUrl, threadKey, 1, 2, datPostCount = null))
 
     private suspend fun hasPosition(
         boardUrl: String,

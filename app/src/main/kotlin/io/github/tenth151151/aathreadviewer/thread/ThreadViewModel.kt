@@ -36,10 +36,10 @@ class ThreadViewModel
         // 読んだところ。今のレスの数を超えない。
         private var readUpTo = 0
 
-        // 画面から受けた今の位置。受ける前と、端末の dat では null。
+        // 画面から受けた今の位置。受ける前と、端末の dat では null。dat のレス数は持たない (保存するときに入れる)。
         private var position: ReadingPosition? = null
 
-        // 最後に保存した位置 (開いたときは、読んだ記録)。同じ位置を書き直さないために持つ。
+        // 最後に保存した記録 (開いたときは、読んだ記録)。同じ記録を書き直さないために持つ。
         private var savedPosition: ReadingPosition? = null
 
         /** 更新の操作を受けられる読む元か。読む元は途中で変わらないので、UI state には入れない。 */
@@ -181,10 +181,16 @@ class ThreadViewModel
             position = ReadingPosition(lastViewed = shown.lastViewed, readUpTo = readUpTo)
         }
 
-        /** 最後に受けた位置を保存する。位置を受けていないときと、前に保存した位置と同じときは、何もしない。 */
+        /**
+         * 最後に受けた位置を、今の dat のレス数と一緒に保存する。位置を受けていないときと、前に保存した記録と位置もレス数も同じときは、何もしない。
+         */
         fun savePosition() {
             val boardThread = source as? ThreadSource.BoardThread ?: return
-            val current = position?.takeIf { savable && it != savedPosition } ?: return
+            val shown = position?.takeIf { savable } ?: return
+            val success = _uiState.value as? ThreadUiState.Success ?: return
+            // 更新でレスが増えたあとは、新しい位置を受けていなくても、新しいレス数にする。
+            val current = shown.copy(datPostCount = success.posts.size)
+            if (current == savedPosition) return
             savedPosition = current
             positionRepository.save(boardThread.boardUrl, boardThread.threadKey, current)
         }

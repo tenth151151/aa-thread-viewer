@@ -9,6 +9,9 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.produceIn
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -51,7 +54,7 @@ class DefaultReadingPositionRepositoryTest {
         }
 
     @Test
-    fun `保存は、受けた2つの番号で書き、scopeのディスパッチャーが動く前の読み出しにも反映される`() =
+    fun `保存は、受けた値で書き、scopeのディスパッチャーが動く前の読み出しにも反映される`() =
         runTest {
             // 一度も動かさないディスパッチャーの scope にして、保存が受けた順に始まることを確かめる。
             val repository = DefaultReadingPositionRepository(FakeReadingPositionStore(), CoroutineScope(ManualDispatcher()))
@@ -157,6 +160,64 @@ class DefaultReadingPositionRepositoryTest {
 
             assertTrue(loading.isCancelled)
             assertFalse(returned)
+        }
+
+    @Test
+    fun `板の記録は、スレッドのキーごとに出し、保存すると新しい値を出す`() =
+        runTest {
+            val store = FakeReadingPositionStore()
+            store.save(BOARD_URL, "100", ReadingPosition(3, 10))
+            val repository = repository(store)
+            val values = repository.observeByBoard(BOARD_URL).produceIn(this)
+            assertEquals(mapOf("100" to ReadingPosition(3, 10)), values.receive())
+
+            repository.save(BOARD_URL, "200", ReadingPosition(4, 11))
+
+            assertEquals(mapOf("100" to ReadingPosition(3, 10), "200" to ReadingPosition(4, 11)), values.receive())
+            values.cancel()
+        }
+
+    @Test
+    fun `板の記録がデータベースの失敗で読めなくなったときは、空を1回出して終わり、集め直すと読み直す`() =
+        runTest {
+            val store = FakeReadingPositionStore(observeErrors = listOf(SQLiteException("disk I/O error")))
+            store.save(BOARD_URL, "100", ReadingPosition(3, 10))
+            val repository = repository(store)
+            val records = repository.observeByBoard(BOARD_URL)
+
+            assertEquals(listOf(mapOf("100" to ReadingPosition(3, 10)), emptyMap()), records.toList())
+            assertEquals(mapOf("100" to ReadingPosition(3, 10)), records.first())
+        }
+
+    @Test
+    fun `板の記録の、データベースの失敗ではない例外は捕まえない`() =
+        runTest {
+            val failure = IllegalStateException("bug")
+            val repository = repository(FakeReadingPositionStore(observeErrors = listOf(failure)))
+
+            val collected = runCatching { repository.observeByBoard(BOARD_URL).toList() }
+
+            assertEquals(failure.message, collected.exceptionOrNull()?.message)
+        }
+
+    @Test
+    fun `板の記録の読み出しの取り消しは、捕まえずに伝える`() =
+        runTest {
+            val repository =
+                repository(FakeReadingPositionStore(observeErrors = listOf(CancellationException("cancelled"))))
+            val values = mutableListOf<Map<String, ReadingPosition>>()
+            var completed = false
+
+            val collecting =
+                launch {
+                    repository.observeByBoard(BOARD_URL).toList(values)
+                    completed = true
+                }
+            advanceUntilIdle()
+
+            assertTrue(collecting.isCancelled)
+            assertFalse(completed)
+            assertEquals(listOf(emptyMap<String, ReadingPosition>()), values)
         }
 
     private fun found(

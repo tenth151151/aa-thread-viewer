@@ -3,6 +3,9 @@ package io.github.tenth151151.aathreadviewer.data
 import io.github.tenth151151.aathreadviewer.di.AatvDispatchers
 import io.github.tenth151151.aathreadviewer.di.Dispatcher
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
@@ -18,8 +21,14 @@ class RoomReadingPositionStore
             threadKey: String,
         ): ReadingPosition? =
             withContext(dispatcher) {
-                dao.find(boardUrl, threadKey)?.let { ReadingPosition(it.lastViewedNumber, it.readUpToNumber) }
+                dao.find(boardUrl, threadKey)?.toPosition()
             }
+
+        override fun observeByBoard(boardUrl: String): Flow<Map<String, ReadingPosition>> =
+            dao
+                .observeByBoard(boardUrl)
+                .map { entities -> entities.associate { it.threadKey to it.toPosition() } }
+                .flowOn(dispatcher)
 
         override suspend fun save(
             boardUrl: String,
@@ -27,7 +36,9 @@ class RoomReadingPositionStore
             position: ReadingPosition,
         ) {
             withContext(dispatcher) {
-                dao.upsert(ReadingPositionEntity(boardUrl, threadKey, position.lastViewed, position.readUpTo))
+                dao.upsert(ReadingPositionEntity(boardUrl, threadKey, position.lastViewed, position.readUpTo, position.datPostCount))
             }
         }
+
+        private fun ReadingPositionEntity.toPosition() = ReadingPosition(lastViewedNumber, readUpToNumber, datPostCount)
     }

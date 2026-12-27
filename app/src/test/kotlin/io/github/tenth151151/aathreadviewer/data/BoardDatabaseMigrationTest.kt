@@ -22,7 +22,7 @@ class BoardDatabaseMigrationTest {
     val folder = TemporaryFolder()
 
     @Test
-    fun `version 1のデータベースを開くと、板一覧を残したままversion 2になり、記録のテーブルが足される`() =
+    fun `version 1のデータベースを開くと、板一覧を残したままversion 3になり、記録のテーブルが足される`() =
         runTest {
             val path = File(folder.root, "boards.db").path
             createDatabase(path, version = 1) { connection ->
@@ -40,8 +40,39 @@ class BoardDatabaseMigrationTest {
                 }
 
             assertEquals(listOf(BoardEntity("https://example.com/test/", "テスト板", BoardType.ZeroChannelPlus, id = 1)), boards)
-            assertEquals(2L, readLong(path, "PRAGMA user_version"))
+            assertEquals(3L, readLong(path, "PRAGMA user_version"))
             assertEquals(0L, readLong(path, "SELECT COUNT(*) FROM reading_positions"))
+        }
+
+    @Test
+    fun `version 2のデータベースを開くと、板一覧と記録を残したままversion 3になり、記録のdatのレス数はnullになる`() =
+        runTest {
+            val path = File(folder.root, "boards.db").path
+            createDatabase(path, version = 2) { connection ->
+                connection.execSQL(
+                    "INSERT INTO boards (url, displayName, type) VALUES ('https://example.com/test/', 'テスト板', 'ZeroChannelPlus')",
+                )
+                connection.execSQL(
+                    "INSERT INTO reading_positions (boardUrl, threadKey, lastViewedNumber, readUpToNumber) " +
+                        "VALUES ('https://example.com/test/', '100', 3, 10)",
+                )
+            }
+
+            val database = Room.databaseBuilder<BoardDatabase>(path).setDriver(BundledSQLiteDriver()).build()
+            val boards: List<BoardEntity>
+            val position: ReadingPositionEntity?
+            try {
+                boards = database.boardDao().observeAll().first()
+                position = database.readingPositionDao().find("https://example.com/test/", "100")
+            } finally {
+                database.close()
+            }
+
+            assertEquals(3L, readLong(path, "PRAGMA user_version"))
+            assertEquals(listOf(BoardEntity("https://example.com/test/", "テスト板", BoardType.ZeroChannelPlus, id = 1)), boards)
+            assertEquals(3, position?.lastViewedNumber)
+            assertEquals(10, position?.readUpToNumber)
+            assertEquals(1L, readLong(path, "SELECT COUNT(*) FROM reading_positions WHERE datPostCount IS NULL"))
         }
 
     // 単体テストの作業ディレクトリは、モジュールのディレクトリ (app/) である。
