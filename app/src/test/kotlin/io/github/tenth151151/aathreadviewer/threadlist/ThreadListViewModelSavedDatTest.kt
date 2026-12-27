@@ -4,6 +4,7 @@ import io.github.tenth151151.aathreadviewer.dat.SubjectEntry
 import io.github.tenth151151.aathreadviewer.data.BoardType
 import io.github.tenth151151.aathreadviewer.data.DefaultThreadListRepository
 import io.github.tenth151151.aathreadviewer.data.FakeHttpSource
+import io.github.tenth151151.aathreadviewer.data.FakeReadingPositionRepository
 import io.github.tenth151151.aathreadviewer.data.FileBoardFileStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -55,7 +56,7 @@ class ThreadListViewModelSavedDatTest {
                     boardType = BoardType.ZeroChannelPlus,
                     dispatcher = testDispatcher,
                 )
-            val viewModel = ThreadListViewModel(boardUrl, repository)
+            val viewModel = ThreadListViewModel(boardUrl, repository, FakeReadingPositionRepository())
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
             advanceUntilIdle()
             assertEquals(

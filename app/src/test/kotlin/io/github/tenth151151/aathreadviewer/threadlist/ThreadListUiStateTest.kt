@@ -1,6 +1,7 @@
 package io.github.tenth151151.aathreadviewer.threadlist
 
 import io.github.tenth151151.aathreadviewer.dat.SubjectEntry
+import io.github.tenth151151.aathreadviewer.data.ReadingPosition
 import io.github.tenth151151.aathreadviewer.data.ThreadListFailure
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -117,5 +118,70 @@ class ThreadListUiStateTest {
 
         assertEquals(LoadedBody.Threads, loaded.body)
         assertNull(loaded.snackbarRefreshFailure)
+    }
+
+    private fun countsOf(
+        subjectCount: Int,
+        position: ReadingPosition?,
+    ): ThreadRowCounts {
+        val thread = SubjectEntry("1700000001", "title", subjectCount)
+        val positions = position?.let { mapOf(thread.key to it) }.orEmpty()
+        return ThreadListUiState.Loaded(listOf(thread), readingPositions = positions).countsOf(thread)
+    }
+
+    private fun pastLogUnread(position: ReadingPosition?): Int? {
+        val pastLog = pastLogs.single()
+        val positions = position?.let { mapOf(pastLog.key to it) }.orEmpty()
+        return ThreadListUiState.Loaded(emptyList(), pastLogs = pastLogs, readingPositions = positions).unreadCountOf(pastLog)
+    }
+
+    private fun position(
+        readUpTo: Int,
+        datPostCount: Int?,
+    ) = ReadingPosition(lastViewed = 1, readUpTo = readUpTo, datPostCount = datPostCount)
+
+    @Test
+    fun `記録した dat のレス数が subject_txt より多いときは、dat のレス数を出し、読んだところを引いた数を未読にする`() {
+        assertEquals(ThreadRowCounts(120, 10), countsOf(100, position(readUpTo = 110, datPostCount = 120)))
+    }
+
+    @Test
+    fun `subject_txt のレス数が dat より多いときは、まだ取っていないレスも未読の数に入れる`() {
+        assertEquals(ThreadRowCounts(130, 20), countsOf(130, position(readUpTo = 110, datPostCount = 120)))
+    }
+
+    @Test
+    fun `記録がないときは、subject_txt のレス数を出し、未読の数は出さない`() {
+        assertEquals(ThreadRowCounts(100, null), countsOf(100, null))
+    }
+
+    @Test
+    fun `未読がないときと、読んだところがレス数より大きいときは、未読の数を出さない`() {
+        assertEquals(ThreadRowCounts(100, null), countsOf(100, position(readUpTo = 100, datPostCount = 100)))
+        assertEquals(ThreadRowCounts(100, null), countsOf(100, position(readUpTo = 101, datPostCount = 100)))
+    }
+
+    @Test
+    fun `読んだところが 0 の記録があるときは、全部のレスを未読にする`() {
+        assertEquals(ThreadRowCounts(100, 100), countsOf(100, position(readUpTo = 0, datPostCount = 90)))
+    }
+
+    @Test
+    fun `dat のレス数がない記録の現行のスレッドは、subject_txt のレス数で数える`() {
+        assertEquals(ThreadRowCounts(100, 40), countsOf(100, position(readUpTo = 60, datPostCount = null)))
+    }
+
+    @Test
+    fun `過去ログは、記録した dat のレス数だけから未読の数を出す`() {
+        assertEquals(20, pastLogUnread(position(readUpTo = 30, datPostCount = 50)))
+        assertEquals(50, pastLogUnread(position(readUpTo = 0, datPostCount = 50)))
+    }
+
+    @Test
+    fun `過去ログは、記録がないとき、dat のレス数がないとき、未読がないときに、未読の数を出さない`() {
+        assertNull(pastLogUnread(null))
+        assertNull(pastLogUnread(position(readUpTo = 30, datPostCount = null)))
+        assertNull(pastLogUnread(position(readUpTo = 50, datPostCount = 50)))
+        assertNull(pastLogUnread(position(readUpTo = 51, datPostCount = 50)))
     }
 }

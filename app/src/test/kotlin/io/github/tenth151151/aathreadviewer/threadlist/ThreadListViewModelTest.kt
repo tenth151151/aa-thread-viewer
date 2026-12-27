@@ -1,12 +1,15 @@
 package io.github.tenth151151.aathreadviewer.threadlist
 
 import io.github.tenth151151.aathreadviewer.dat.SubjectEntry
+import io.github.tenth151151.aathreadviewer.data.FakeReadingPositionRepository
 import io.github.tenth151151.aathreadviewer.data.FakeThreadListRepository
 import io.github.tenth151151.aathreadviewer.data.PastLog
+import io.github.tenth151151.aathreadviewer.data.ReadingPosition
 import io.github.tenth151151.aathreadviewer.data.ThreadListFailure
 import io.github.tenth151151.aathreadviewer.data.ThreadListResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -42,15 +45,21 @@ class ThreadListViewModelTest {
     private fun runViewModelTest(block: suspend TestScope.() -> Unit) = runTest(testDispatcher, testBody = block)
 
     // ViewModel を作り、uiState を集め続ける。`stateIn` の StateFlow は、集める側がいないと value が変わらないため。
-    private fun TestScope.newViewModel(repository: FakeThreadListRepository): ThreadListViewModel {
-        val viewModel = ThreadListViewModel(boardUrl, repository)
+    private fun TestScope.newViewModel(
+        repository: FakeThreadListRepository,
+        positions: FakeReadingPositionRepository = FakeReadingPositionRepository(),
+    ): ThreadListViewModel {
+        val viewModel = ThreadListViewModel(boardUrl, repository, positions)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         return viewModel
     }
 
     // 最初の読み込みを一覧つきで終えた状態の ViewModel を返す。
-    private fun TestScope.loadedViewModel(repository: FakeThreadListRepository): ThreadListViewModel {
-        val viewModel = newViewModel(repository)
+    private fun TestScope.loadedViewModel(
+        repository: FakeThreadListRepository,
+        positions: FakeReadingPositionRepository = FakeReadingPositionRepository(),
+    ): ThreadListViewModel {
+        val viewModel = newViewModel(repository, positions)
         advanceUntilIdle()
         repository.loads
             .single()
@@ -1142,7 +1151,7 @@ class ThreadListViewModelTest {
     fun `集める側がいない間に保存されても、集め始めたあとに過去ログに出る`() =
         runViewModelTest {
             val repository = FakeThreadListRepository()
-            val viewModel = ThreadListViewModel(boardUrl, repository)
+            val viewModel = ThreadListViewModel(boardUrl, repository, FakeReadingPositionRepository())
             val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
             advanceUntilIdle()
             repository.loads
@@ -1164,5 +1173,92 @@ class ThreadListViewModelTest {
                 ThreadListUiState.Loaded(first, pastLogs = listOf(items5), savedThreadKeys = setOf("5")),
                 viewModel.uiState.value,
             )
+        }
+
+    // --- 読んだ位置の記録 ---
+
+    private val record = ReadingPosition(lastViewed = 1, readUpTo = 110, datPostCount = 120)
+    private val hundred = listOf(SubjectEntry("1", "first", 100))
+
+    private fun loadedState(viewModel: ThreadListViewModel) = viewModel.uiState.value as ThreadListUiState.Loaded
+
+    @Test
+    fun `一覧を読めても、記録が届くまでは読み込み中で、届いたら一覧と数を一緒に出す`() =
+        runViewModelTest {
+            val positions = FakeReadingPositionRepository()
+            positions.setBoardRecords(boardUrl, null)
+            val viewModel = loadedViewModel(FakeThreadListRepository(), positions)
+
+            assertEquals(ThreadListUiState.Loading, viewModel.uiState.value)
+            positions.setBoardRecords(boardUrl, mapOf("1" to record))
+            advanceUntilIdle()
+
+            assertEquals(ThreadListUiState.Loaded(first, readingPositions = mapOf("1" to record)), viewModel.uiState.value)
+        }
+
+    @Test
+    fun `記録が変わると、一覧を取り直さず、過去ログも読み直さずに、数が変わる`() =
+        runViewModelTest {
+            val repository = FakeThreadListRepository()
+            repository.setPastLogs(boardUrl, listOf(past5))
+            val positions = FakeReadingPositionRepository()
+            val viewModel = newViewModel(repository, positions)
+            advanceUntilIdle()
+            repository.loads
+                .single()
+                .result
+                .complete(ThreadListResult.Loaded(hundred))
+            advanceUntilIdle()
+            val pastLogRequests = repository.pastLogRequests.size
+
+            positions.setBoardRecords(boardUrl, mapOf("1" to record, "5" to ReadingPosition(1, 3, datPostCount = 5)))
+            advanceUntilIdle()
+
+            val loaded = loadedState(viewModel)
+            assertEquals(ThreadRowCounts(120, 10), loaded.countsOf(hundred.single()))
+            assertEquals(2, loaded.unreadCountOf(items5))
+            assertEquals(pastLogRequests, repository.pastLogRequests.size)
+            assertEquals(1, repository.loads.size)
+            assertEquals(0, repository.refreshes.size)
+        }
+
+    @Test
+    fun `記録の Flow が空を出して終わっても、一覧を出し、取り直した一覧も出す`() =
+        runViewModelTest {
+            val repository = FakeThreadListRepository()
+            val positions = FakeReadingPositionRepository()
+            positions.endingBoardRecords[boardUrl] = flowOf(emptyMap())
+            val viewModel = loadedViewModel(repository, positions)
+            assertEquals(ThreadListUiState.Loaded(first), viewModel.uiState.value)
+
+            refreshWith(repository, viewModel, ThreadListResult.Loaded(second))
+
+            assertEquals(ThreadListUiState.Loaded(second), viewModel.uiState.value)
+        }
+
+    @Test
+    fun `集め始め直すと、記録の Flow も集め直す`() =
+        runViewModelTest {
+            val repository = FakeThreadListRepository()
+            val positions = FakeReadingPositionRepository()
+            positions.endingBoardRecords[boardUrl] = flowOf(emptyMap())
+            val viewModel = ThreadListViewModel(boardUrl, repository, positions)
+            val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+            advanceUntilIdle()
+            repository.loads
+                .single()
+                .result
+                .complete(ThreadListResult.Loaded(first))
+            advanceUntilIdle()
+            collector.cancel()
+            advanceTimeBy(10_000)
+            runCurrent()
+
+            positions.endingBoardRecords.remove(boardUrl)
+            positions.setBoardRecords(boardUrl, mapOf("1" to record))
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+            advanceUntilIdle()
+
+            assertEquals(mapOf("1" to record), loadedState(viewModel).readingPositions)
         }
 }

@@ -1,6 +1,7 @@
 package io.github.tenth151151.aathreadviewer.threadlist
 
 import io.github.tenth151151.aathreadviewer.dat.SubjectEntry
+import io.github.tenth151151.aathreadviewer.data.ReadingPosition
 import io.github.tenth151151.aathreadviewer.data.ThreadListFailure
 
 sealed interface ThreadListUiState {
@@ -17,6 +18,8 @@ sealed interface ThreadListUiState {
         val saveFailed: Boolean = false,
         /** dat を保存済みのスレッドのキー。 */
         val savedThreadKeys: Set<String> = emptySet(),
+        /** 板の記録。キーはスレッドのキー。 */
+        val readingPositions: Map<String, ReadingPosition> = emptyMap(),
     ) : ThreadListUiState {
         /**
          * 画面の中に出すもの。一覧か過去ログがあるときは、それを出す。どちらもなくて取り直しに失敗しているときは、空の文の代わりに、失敗の文を出す。
@@ -33,6 +36,12 @@ sealed interface ThreadListUiState {
         /** Snackbar で出す取り直しの失敗の理由。一覧も過去ログもないときは、画面の中に出す ([body]) ので、null を返す。 */
         val snackbarRefreshFailure: ThreadListFailure?
             get() = refreshFailure.takeIf { hasList }
+
+        /** 現行のスレッド [thread] の行に出す数。 */
+        fun countsOf(thread: SubjectEntry): ThreadRowCounts = threadRowCounts(thread.responseCount, readingPositions[thread.key])
+
+        /** 過去ログ [pastLog] の行に出す未読の数。出さないときは null。 */
+        fun unreadCountOf(pastLog: PastLogItem): Int? = pastLogUnreadCount(readingPositions[pastLog.key])
 
         private val hasList: Boolean
             get() = threads.isNotEmpty() || pastLogs.isNotEmpty()

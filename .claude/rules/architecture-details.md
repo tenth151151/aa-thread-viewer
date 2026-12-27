@@ -31,7 +31,8 @@ paths:
 ### UI state の公開
 
 - 今の `BoardListViewModel` は、データ層の `Flow` (板の一覧。`BoardRepository.observeBoards()`) を `init` で集めて `MutableStateFlow` に書き、`asStateFlow()` で公開していて、`.claude/rules/architecture.md` の「画面の設計」の節の、`stateIn` で公開する決まりに合わせていません。合わせるかどうかは、別に決めます。
-- 例は `ThreadListViewModel` です。読み込みと取り直しの結果を持つ中の状態 (`MutableStateFlow`) と、保存済みのスレッドのキーの集合の `Flow` を `combine` でまとめ、`stateIn` で公開します。読み込みと取り直しの処理は、中の状態を読み書きします。一覧を取れたときは、過去ログ (保存済みの dat のうち、その一覧にないもの) が分かってから、一覧と過去ログを 1 回で中の状態に書き、分かるまでは、読み込み中か、前の一覧と過去ログを取り直しの途中のまま出します。中の状態と `combine` でまとめる形は、公式のページ (UI layer、State holders and UI state、Architecture recommendations、Flow のテスト、StateFlow と SharedFlow のページ) には見つかりませんでした。
+- 例は `ThreadListViewModel` です。読み込みと取り直しの結果を持つ中の状態 (`MutableStateFlow`) と、保存済みのスレッドのキーの集合の `Flow` と、板の記録の `Flow` (`ReadingPositionRepository.observeByBoard`) を `combine` でまとめ、`stateIn` で公開します。一覧を読めても、キーと記録が届くまでは読み込み中のままです。読み込みと取り直しの処理は、中の状態を読み書きします。一覧を取れたときは、過去ログ (保存済みの dat のうち、その一覧にないもの) が分かってから、一覧と過去ログを 1 回で中の状態に書き、分かるまでは、読み込み中か、前の一覧と過去ログを取り直しの途中のまま出します。中の状態と `combine` でまとめる形は、公式のページ (UI layer、State holders and UI state、Architecture recommendations、Flow のテスト、StateFlow と SharedFlow のページ) には見つかりませんでした。
+- 板の記録: 記録が変わっても、過去ログは集め直しません。行に出すレス数と未読の数は、`ThreadListUiState.Loaded` の `countsOf` と `unreadCountOf` で、記録から計算します。記録をデータベースの失敗で読めなかったときは、Repository が空の Map を 1 回出して `Flow` を終わらせるので、一覧は `subject.txt` のレス数で、未読の数を出さずに出ます。集める側がいなくなって 5 秒 (`WhileSubscribed(5_000)`) を超えたあと、UI state を集め始めたときに、読み直します。
 - 過去ログの集め直し: 集めている間は、保存済みのキーが変わるたびと、一覧を中の状態に書くたびに、過去ログを集め直すかを見直します。見直しは `stateIn` の上流の中で動くので、集める側がいない間は止まり、集め始めたときに今の保存済みのキーで見直します。見直しでは、今の過去ログを作る前に見えていた保存済みのキーの集合と、今の集合を比べ、現行の一覧のキーを除いた差が同じなら、dat を読み直しません (現行の一覧にあるスレッドの dat を保存しただけのとき)。違うときは、最後に読めた一覧のキーで集め直し、結果を今の値の過去ログだけに重ねます。出ている一覧と過去ログは消さず、取り直しの途中か、失敗の理由か、保存できなかった知らせかも変えません。集めている間に一覧が書き換わったときは、結果を捨て、書き換えのあとの見直しに任せます。
 
 ### 知らせ
@@ -41,11 +42,11 @@ paths:
 
 ### スレッドの読んだ位置
 
-板のスレッドの、最後に見ていた位置と読んだところの扱いです。端末の dat では、記録を読み書きせず、線も出しません。
+板のスレッドの、最後に見ていた位置と読んだところと dat のレス数の扱いです。端末の dat では、記録を読み書きせず、線も出しません。
 
-- 何を保存するか: `ThreadViewModel` は、`SavedStateHandle` に何も保存せず、受け取りません。2 つの番号は記録から読み直せるためです。記録を読めなかったことの印も保存しません。作り直された `ViewModel` が、記録を読み直せるようにするためです。一覧の見ている位置は、`rememberLazyListState` が保存します。
+- 何を保存するか: 記録には、最後に見ていた位置、読んだところ、保存するときの dat のレス数 (読めなかったレスも含む) を保存します。レス数は、画面から受け取らず、`ThreadViewModel` が出しているレスの数を入れます。レス数の列がない版で保存した記録は、レス数が null です。`ThreadViewModel` は、`SavedStateHandle` に何も保存せず、受け取りません。位置は記録から読み直せて、レス数は読み込んだ dat から分かるためです。記録を読めなかったことの印も保存しません。作り直された `ViewModel` が、記録を読み直せるようにするためです。一覧の見ている位置は、`rememberLazyListState` が保存します。
 - UI state との関係: 一覧のスクロールの位置は `LazyListState` に置いたまま、`ViewModel` は見えている位置の番号だけを受け取ります。受け取った番号は保存し (記録を読めなかった画面では、前の記録があれば上書きするおそれがあるので、保存しません)、そのうち読んだところは、更新が成功したときに区切り線の場所 (`unreadFrom`) を決め直すのにも使います。受け取るたびには表示を変えないので、番号は UI state に含めません。決まりは、`.claude/rules/architecture.md` の「画面の設計」の節の、スクロールの位置の項目にあります。
-- 保存の時期: 画面は、出ている位置が変わるたびに `ViewModel` に伝え、次のときに保存を頼みます。`ViewModel` は、前と同じ位置は書きません。タイマーは使いません。画面より長く生きる場所で保存を遅らせると、板を消したあとに記録が書かれるおそれがあるためです。
+- 保存の時期: 画面は、出ている位置が変わるたびに `ViewModel` に伝え、次のときに保存を頼みます。`ViewModel` は、位置もレス数も前と同じ記録は書きません。更新でレスが増えたあとは、新しい位置を受けていなくても、新しいレス数で書きます。タイマーは使いません。画面より長く生きる場所で保存を遅らせると、板を消したあとに記録が書かれるおそれがあるためです。
   - スクロールしていないときに、位置が伝わったとき。画面のライフサイクルが `STARTED` より前のときは、頼みません。
   - 画面の `ON_STOP`、または画面が組み立てから外れたとき (`LifecycleStartEffect`)。Navigation 3 1.2.0 の `rememberSceneState` は、バックスタックから外れたエントリーのライフサイクルの上限を `CREATED` にするデコレーターを足しています (クラスの逆アセンブルで確かめました)。このため、戻る操作をした時点で、画面の切り替えの動きの終わりや `onCleared` を待たずに `ON_STOP` になると考えられます (推論で、動かして確かめていません)。
   - 確かめた事実: Android 17 のエミュレータ (ジェスチャーのナビゲーション) で、一覧をドラッグしている途中に戻る操作をして開き直すと、戻ったころの位置から出ました (1 回)。戻る操作の時点で `ON_STOP` になることそのものは、確かめていません。
@@ -83,7 +84,7 @@ paths:
 
 - アプリの scope は、`SupervisorJob` と、注入した `@Dispatcher(AatvDispatchers.IO)` のディスパッチャーで作ります (`di/CoroutineScopeModule`)。
 - 記録の保存 (`DefaultReadingPositionRepository.save`) は、suspend でない関数にして、アプリの scope でコルーチンを起こします。呼び出し側の `viewModelScope` が取り消されても、受けた保存が残るようにするためです。
-  - 保存と読み出しは、1 つの `Mutex` で、呼んだ順に行います。kotlinx.coroutines の `Mutex.lock` の資料は、待つ側を先入れ先出しで再開するとしています。
+  - 保存と、スレッド 1 つの記録の読み出し (`load`) は、1 つの `Mutex` で、呼んだ順に行います。kotlinx.coroutines の `Mutex.lock` の資料は、待つ側を先入れ先出しで再開するとしています。板の記録の `Flow` (`observeByBoard`) は、`Mutex` を使いません。
   - コルーチンは `CoroutineStart.UNDISPATCHED` で起こし、`save` が戻る前にロックの順番を取ります。順番が、ディスパッチャーが動かす順で入れ替わらないようにするためです。
   - `Mutex` は Repository のインスタンスごとなので、`di/DataModule` の束縛に `@Singleton` を付けます。インスタンスが分かれると、開き直した画面の読み出しが、前の画面の保存を待ちません。
 
@@ -109,6 +110,6 @@ paths:
 - `FileBoardFileStore` は、JUnit の `TemporaryFolder` に本物のファイルを書いて確かめます。
 - `BoardDao` と `RoomBoardStore` と `RoomReadingPositionStore` は、メモリ上の本物の Room のデータベースで確かめます。`RoomReadingPositionStore` のディスパッチャーの切り替えだけは、Room を使わない DAO を渡して確かめます。Room の問い合わせは Room のディスパッチャーで中断するので、呼び出しが未完了かどうかでは、切り替えの有無を区別できないためです。
   - DAO のテスト: `testImplementation` の `androidx.sqlite:sqlite-bundled-jvm` と、`Context` を使わない `Room.inMemoryDatabaseBuilder<T>()` に `setDriver(BundledSQLiteDriver())` を渡して、JVM で動かします。Room 3.0.3、`androidx.sqlite` 2.7.1 では、`sqlite-bundled` のままだと、Android 向けのものが選ばれ、`UnsatisfiedLinkError` になりました。`sqlite-bundled-jvm` を使う形が公式のページに書かれているかは、確かめていません。
-- Room の移行は、`BoardDatabaseMigrationTest` で確かめます。`app/schemas/` の古い版の JSON の SQL でファイルのデータベースを作り、`Context` を使わない `Room.databaseBuilder<BoardDatabase>(パス)` で開きます。Room 3.0.3、`androidx.sqlite` 2.7.1、AGP 9.5.3、Kotlin 2.5.0 の JVM の単体テストで、version 1 から 2 への自動の移行が、この形で動きました。`androidx.room3:room3-testing` は足していません (JVM で使えるかは確かめていません)。端末での移行は、このテストでは確かめられません。
+- Room の移行は、`BoardDatabaseMigrationTest` で確かめます。`app/schemas/` の古い版の JSON の SQL でファイルのデータベースを作り、`Context` を使わない `Room.databaseBuilder<BoardDatabase>(パス)` で開きます。Room 3.0.3、`androidx.sqlite` 2.7.1、AGP 9.5.3、Kotlin 2.5.0 の JVM の単体テストで、version 1 から 3 と、version 2 から 3 への自動の移行が、この形で動きました。`androidx.room3:room3-testing` は足していません (JVM で使えるかは確かめていません)。端末での移行は、このテストでは確かめられません。
 - JVM の単体テストでは、`SQLiteException` (`android.database.SQLException`) のメッセージに頼る処理が、そのままは動きません。上の版で 1 回確かめると、`SQLiteException("UNIQUE constraint failed")` の `message` は null でした。Room 3.0.3 の `@Upsert` は、例外のメッセージで主キーの重なりを見分けて更新に回すので (`room3-runtime-android` の `EntityUpsertAdapter` のバイトコードを見ました)、主キーが重なる書き込みが、JVM のテストでは例外で失敗しました。そのため、`ReadingPositionDao` は `@Insert(onConflict = OnConflictStrategy.REPLACE)` を使います。端末で `@Upsert` が動くかは、確かめていません。
 - `MockWebServer` は、HTTP の実物に近い相手で、モックのライブラリ (`.claude/rules/architecture.md` の「テスト」の節の項目) とは別のものとして使います。

@@ -6,6 +6,7 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.tenth151151.aathreadviewer.data.ReadingPositionRepository
 import io.github.tenth151151.aathreadviewer.data.ThreadListFailure
 import io.github.tenth151151.aathreadviewer.data.ThreadListRepository
 import io.github.tenth151151.aathreadviewer.data.ThreadListResult
@@ -28,8 +29,9 @@ class ThreadListViewModel
     constructor(
         @Assisted private val boardUrl: String,
         private val repository: ThreadListRepository,
+        private val positionRepository: ReadingPositionRepository,
     ) : ViewModel() {
-        // 読み込みと取り直しの結果を持つ、中の状態。保存済みのキーは入れない。
+        // 読み込みと取り直しの結果を持つ、中の状態。保存済みのキーと板の記録は入れない。
         private val _uiState = MutableStateFlow<ThreadListUiState>(ThreadListUiState.Loading)
 
         private val savedKeys = repository.savedThreadKeys(boardUrl)
@@ -44,7 +46,8 @@ class ThreadListViewModel
         private val listGeneration = MutableStateFlow(0)
 
         /**
-         * 中の状態に、保存済みのスレッドのキーを足したもの。キーは [ThreadListUiState.Loaded] のときだけ入る。
+         * 中の状態に、保存済みのスレッドのキーと、板の記録を足したもの。どちらも [ThreadListUiState.Loaded] のときだけ入る。
+         * どちらかが届くまでは、[ThreadListUiState.Loading] のままにする。記録が変わっても、過去ログは集め直さない。
          * 集めている間は、保存済みのキーが変わるか一覧が書き換わるたびに、過去ログを集め直すかを見直す ([refreshPastLogs])。
          */
         val uiState: StateFlow<ThreadListUiState> =
@@ -55,8 +58,16 @@ class ThreadListViewModel
                     launch {
                         combine(saved.filterNotNull(), listGeneration) { keys, _ -> keys }.collectLatest { refreshPastLogs(it) }
                     }
-                    combine(_uiState, saved.filterNotNull()) { state, savedThreadKeys ->
-                        if (state is ThreadListUiState.Loaded) state.copy(savedThreadKeys = savedThreadKeys) else state
+                    combine(
+                        _uiState,
+                        saved.filterNotNull(),
+                        positionRepository.observeByBoard(boardUrl),
+                    ) { state, savedThreadKeys, positions ->
+                        if (state is ThreadListUiState.Loaded) {
+                            state.copy(savedThreadKeys = savedThreadKeys, readingPositions = positions)
+                        } else {
+                            state
+                        }
                     }.collect { emit(it) }
                 }
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ThreadListUiState.Loading)
