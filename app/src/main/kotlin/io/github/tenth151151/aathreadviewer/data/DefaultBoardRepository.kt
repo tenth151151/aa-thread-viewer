@@ -33,7 +33,7 @@ class DefaultBoardRepository
 
         private suspend fun add(input: String): AddBoardResult {
             val board =
-                when (val parsed = BoardUrl.parse(input)) {
+                when (val parsed = BoardUrl.parseForAdding(input)) {
                     BoardUrlResult.NotHttps -> return AddBoardResult.NotHttps
                     BoardUrlResult.Unreadable -> return AddBoardResult.Unreadable
                     is BoardUrlResult.Valid -> parsed.board

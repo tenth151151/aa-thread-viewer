@@ -15,7 +15,8 @@ interface BoardRepository {
     fun observeBoards(): Flow<List<Board>>
 
     /**
-     * 利用者が入れた [input] の URL の板を足す。
+     * 利用者が入れた [input] の URL の板を足す。[input] は、板のトップの URL か、スレッドの URL (`read.cgi` か `r.cgi` の形)。
+     * スレッドの URL のときは、補った板の URL の板を足す ([BoardUrl.parseForAdding])。
      * 足さなかったときの理由は、[AddBoardResult] で返す。
      */
     suspend fun addBoard(input: String): AddBoardResult
@@ -51,7 +52,7 @@ sealed interface AddBoardResult {
     /** https の URL ではない。足していない。 */
     data object NotHttps : AddBoardResult
 
-    /** 板の URL として読めない。足していない。 */
+    /** 板かスレッドの URL として読めない。足していない。 */
     data object Unreadable : AddBoardResult
 
     /** 板のファイルか、板の一覧を、保存できなかった、または読めなかった。足していない。 */

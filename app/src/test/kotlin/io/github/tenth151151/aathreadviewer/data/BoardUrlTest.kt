@@ -256,4 +256,198 @@ class BoardUrlTest {
         assertEquals("https://example.com/board/dat/1700000001.dat", board("https://example.com/board").datUrl("1700000001"))
         assertEquals("https://example.com:8443/a/b/dat/42.dat", board("https://example.com:8443/a/b/index.html").datUrl("42"))
     }
+
+    private fun boardForAdding(input: String): BoardUrl {
+        val result = BoardUrl.parseForAdding(input)
+        assertTrue("$input -> $result", result is BoardUrlResult.Valid)
+        return (result as BoardUrlResult.Valid).board
+    }
+
+    @Test
+    fun `足すときは、read_cgiとr_cgiのスレッドのURLから、キーの後ろを捨てて板のURLを補う`() {
+        val suffixes =
+            listOf("", "/", "/l50", "/1-100", "/128-", "/1,3-5", "//", "/.hidden/%2e%2e", "?a=1", "/?a=1#top", "/l50#top")
+
+        for (cgi in listOf("read.cgi", "r.cgi")) {
+            for (suffix in suffixes) {
+                val input = "https://example.com/test/$cgi/board/1234567890$suffix"
+                val board = boardForAdding(input)
+
+                assertEquals(input, "https://example.com/board/", board.value)
+                assertEquals(input, "example.com~board", board.directoryName)
+            }
+        }
+    }
+
+    @Test
+    fun `足すときは、CGIのディレクトリの手前を残し、CGIのディレクトリの名前はtestに限らない`() {
+        assertEquals("https://example.com/a/board/", boardForAdding("https://example.com/a/test/read.cgi/board/1234567890/").value)
+        assertEquals("https://example.com/a/b/board/", boardForAdding("https://example.com/a/b/bbs-cgi/r.cgi/board/1234567890").value)
+    }
+
+    @Test
+    fun `足すときは、スレッドのURLのホストとポートを、板のURLと同じようにそろえる`() {
+        assertEquals(
+            "https://example.com/Board/",
+            boardForAdding("  HTTPS://Example.COM:443/test/read.cgi/Board/1234567890/\n").value,
+        )
+        val board = boardForAdding("https://example.com:8443/test/r.cgi/board/1234567890/")
+
+        assertEquals("https://example.com:8443/board/", board.value)
+        assertEquals("example.com_8443~board", board.directoryName)
+    }
+
+    private fun assertUnreadableForAdding(vararg inputs: String) {
+        for (input in inputs) {
+            assertEquals(input, BoardUrlResult.Unreadable, BoardUrl.parseForAdding(input))
+        }
+    }
+
+    @Test
+    fun `足すときは、キーがないスレッドのURLは読めない`() {
+        assertUnreadableForAdding(
+            "https://example.com/test/read.cgi",
+            "https://example.com/test/read.cgi/",
+            "https://example.com/test/read.cgi/board",
+            "https://example.com/test/read.cgi/board/",
+            "https://example.com/test/r.cgi/board/",
+        )
+    }
+
+    @Test
+    fun `足すときは、キーが半角の数字だけではないスレッドのURLは読めない`() {
+        assertUnreadableForAdding(
+            "https://example.com/test/read.cgi/board/abcdefghij/",
+            "https://example.com/test/read.cgi/board/1234567890a",
+            "https://example.com/test/read.cgi/board/-1234567890",
+            "https://example.com/test/read.cgi/board/l50",
+            "https://example.com/test/read.cgi/board//1234567890",
+            "https://example.com/test/r.cgi/board/１２３４５６７８９０/",
+            "https://example.com/test/r.cgi/board/123456789%30/",
+        )
+    }
+
+    @Test
+    fun `足すときは、したらばの形のスレッドのURLは読めない`() {
+        assertUnreadableForAdding(
+            "https://example.com/bbs/read.cgi/anime/11224/1735213138/l50",
+            "https://example.com/bbs/r.cgi/anime/11224/1735213138/l50",
+        )
+    }
+
+    @Test
+    fun `足すときは、キーが8桁のスレッドのURLは読めず、9桁より長いキーは読める`() {
+        for (cgi in listOf("read.cgi", "r.cgi")) {
+            assertUnreadableForAdding("https://example.com/test/$cgi/board/12345678/")
+
+            for (key in listOf("123456789", "1234567890", "12345678901234567890")) {
+                val input = "https://example.com/test/$cgi/board/$key/"
+
+                assertEquals(input, "https://example.com/board/", boardForAdding(input).value)
+            }
+        }
+    }
+
+    @Test
+    fun `足すときは、CGIのディレクトリがないスレッドのURLは読めない`() {
+        assertUnreadableForAdding(
+            "https://example.com/read.cgi/board/1234567890/",
+            "https://example.com/r.cgi/board/1234567890/",
+            "https://example.com/read.cgi/test/read.cgi/board/1234567890/",
+        )
+    }
+
+    @Test
+    fun `足すときは、クエリで板とキーを渡す形は読めない`() {
+        assertUnreadableForAdding(
+            "https://example.com/test/read.cgi?bbs=board&key=1234567890",
+            "https://example.com/test/r.cgi?bbs=board&key=1234567890",
+            "https://example.com/test/read.cgi/?bbs=board&key=1234567890",
+        )
+    }
+
+    @Test
+    fun `足すときは、補った板のURLのパスにread_cgiかr_cgiが残るものは読めない`() {
+        assertUnreadableForAdding(
+            "https://example.com/test/read.cgi/read.cgi/1234567890/",
+            "https://example.com/test/read.cgi/r.cgi/1234567890/",
+            "https://example.com/test/r.cgi/read.cgi/1234567890/",
+        )
+    }
+
+    @Test
+    fun `足すときは、板の名前と前の部分とCGIのディレクトリの名前が、使えない名前だと読めない`() {
+        assertUnreadableForAdding(
+            "https://example.com/test/read.cgi//1234567890/",
+            "https://example.com/test/read.cgi/.hidden/1234567890/",
+            "https://example.com/test/read.cgi/a%2Fb/1234567890/",
+            "https://example.com//test/read.cgi/board/1234567890/",
+            "https://example.com/../test/read.cgi/board/1234567890/",
+            "https://example.com//read.cgi/board/1234567890/",
+            "https://example.com/./read.cgi/board/1234567890/",
+            "https://example.com/a%2Fb/read.cgi/board/1234567890/",
+        )
+    }
+
+    @Test
+    fun `足すときは、キーの後ろでも、URLの構文として読めないものは読めない`() {
+        assertUnreadableForAdding(
+            "https://example.com/test/read.cgi/board/1234567890/a b",
+            "https://example.com/test/read.cgi/board/1234567890/%zz",
+            "https://user@example.com/test/read.cgi/board/1234567890/",
+            "https://exa_mple.com/test/read.cgi/board/1234567890/",
+            "https://example.com:0/test/read.cgi/board/1234567890/",
+        )
+    }
+
+    @Test
+    fun `足すときは、httpのスレッドのURLは、形にかかわらず、httpsではないという理由を返す`() {
+        val inputs =
+            listOf(
+                "http://example.com/test/read.cgi/board/1234567890/",
+                "http://example.com/test/r.cgi/board/1234567890/l50",
+                "http://example.com/test/read.cgi/board/",
+                "http://example.com/read.cgi?bbs=board&key=1234567890",
+            )
+
+        for (input in inputs) {
+            assertEquals(input, BoardUrlResult.NotHttps, BoardUrl.parseForAdding(input))
+        }
+    }
+
+    @Test
+    fun `足すときも、スレッドのURLではないものは、parseと同じ結果になる`() {
+        val inputs =
+            listOf(
+                "https://Example.com/board",
+                "https://example.com:8443/a/b/index.html?x=1#top",
+                "https://example.com/test/READ.CGI/board/1234567890/",
+                "https://example.com/test/read.cgix/board/1234567890/",
+                "https://example.com/board/dat/123.dat",
+                "https://example.com/",
+                "https://example.com/b//",
+                "http://example.com/board/",
+                "example.com/board/",
+            )
+
+        for (input in inputs) {
+            val expected = BoardUrl.parse(input)
+            val actual = BoardUrl.parseForAdding(input)
+
+            if (expected is BoardUrlResult.Valid) {
+                assertEquals(input, expected.board.value, boardForAdding(input).value)
+                assertEquals(input, expected.board.directoryName, boardForAdding(input).directoryName)
+            } else {
+                assertEquals(input, expected, actual)
+            }
+        }
+    }
+
+    @Test
+    fun `足すときは、補った板のディレクトリの名前が255文字までなら読め、256文字からは読めない`() {
+        val atLimit = "a".repeat(255 - "example.com~".length)
+
+        assertEquals(255, boardForAdding("https://example.com/test/read.cgi/$atLimit/1234567890/").directoryName.length)
+        assertUnreadableForAdding("https://example.com/test/read.cgi/${atLimit}a/1234567890/")
+    }
 }
