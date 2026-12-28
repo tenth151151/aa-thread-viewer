@@ -30,19 +30,25 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -66,6 +72,7 @@ import io.github.tenth151151.aathreadviewer.dat.Post
 import io.github.tenth151151.aathreadviewer.data.ReadingPosition
 import io.github.tenth151151.aathreadviewer.data.ThreadLoadFailure
 import io.github.tenth151151.aathreadviewer.ui.theme.AAThreadViewerTheme
+import kotlinx.coroutines.launch
 
 @Composable
 fun ThreadScreen(
@@ -155,7 +162,21 @@ fun ThreadContent(
     snackbarHost: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+    // 末尾で引っ張る操作の受け手。上のバーがスクロールの操作を受けるときに読み、組み立ての中では読まない。
+    var pullUpConnection by remember { mutableStateOf<PullUpConnection?>(null) }
+    // 上のバーは、末尾の操作の受け手の親なので、指を戻した分を先に受け取る。末尾で引いた分がある間はバーを動かさず、引いた量を先に減らせるようにする。
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(canScroll = { pullUpConnection?.hasPulled != true })
+    // 印を出す側は、ビジネスロジックが使わない UI 要素の状態なので、Composable に持つ。末尾で始めた更新の間だけ下に出す。
+    var updatingFromEnd by rememberSaveable { mutableStateOf(false) }
+    val isUpdating = uiState is ThreadUiState.Success && uiState.isUpdating
+    LaunchedEffect(isUpdating) {
+        if (!isUpdating) updatingFromEnd = false
+    }
+    // 先頭とメニューで始める更新は、印を上に出す。更新の途中の操作では、印を出す側を変えない。
+    val updateFromStart = {
+        if (!isUpdating) updatingFromEnd = false
+        onUpdate()
+    }
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         snackbarHost = snackbarHost,
@@ -163,7 +184,7 @@ fun ThreadContent(
         topBar = {
             TopAppBar(
                 title = { barHeading(uiState)?.let { Text(text = headingText(it), maxLines = 1, overflow = TextOverflow.Ellipsis) } },
-                actions = { if (canUpdate) OverflowMenu(onUpdate = onUpdate) },
+                actions = { if (canUpdate) OverflowMenu(onUpdate = updateFromStart) },
                 scrollBehavior = scrollBehavior,
             )
         },
@@ -192,15 +213,34 @@ fun ThreadContent(
                 }
 
                 is ThreadUiState.Success -> {
-                    UpdateBox(canUpdate = canUpdate, isUpdating = uiState.isUpdating, onUpdate = onUpdate) {
-                        PostList(
-                            uiState = uiState,
-                            // 区切り線を出すことがあるのは、板のスレッドだけである。
-                            hasSeparator = canUpdate,
+                    val refreshingAtEnd = uiState.isUpdating && updatingFromEnd
+                    UpdateBox(
+                        canUpdate = canUpdate,
+                        isUpdating = uiState.isUpdating && !updatingFromEnd,
+                        onUpdate = updateFromStart,
+                        // 末尾で始めた更新の間は、先頭で引っ張っても印を動かさず、次の更新を始めない。
+                        enabled = !refreshingAtEnd,
+                    ) {
+                        PullUpBox(
+                            canUpdate = canUpdate,
+                            isUpdating = uiState.isUpdating,
+                            isRefreshing = refreshingAtEnd,
                             bottomInset = bottomInset,
-                            onPositionShown = onPositionShown,
-                            onSavePosition = onSavePosition,
-                        )
+                            onConnectionChanged = { pullUpConnection = it },
+                            onUpdate = {
+                                updatingFromEnd = true
+                                onUpdate()
+                            },
+                        ) {
+                            PostList(
+                                uiState = uiState,
+                                // 区切り線を出すことがあるのは、板のスレッドだけである。
+                                hasSeparator = canUpdate,
+                                bottomInset = bottomInset,
+                                onPositionShown = onPositionShown,
+                                onSavePosition = onSavePosition,
+                            )
+                        }
                     }
                 }
             }
@@ -209,12 +249,13 @@ fun ThreadContent(
 }
 
 // 引っ張る操作の入れ物。更新できないとき (端末の dat) は、入れ物を作らず、そのまま出す。
-// onUpdate の呼び出しで、更新の途中かどうかが isUpdating に反映される。
+// [isUpdating] は、上の印を更新中にするかどうかである。末尾で始めた更新の間は false にし、[enabled] を false にして引っ張りを受けない。
 @Composable
 private fun UpdateBox(
     canUpdate: Boolean,
     isUpdating: Boolean,
     onUpdate: () -> Unit,
+    enabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     if (canUpdate) {
@@ -222,10 +263,78 @@ private fun UpdateBox(
             isRefreshing = isUpdating,
             onRefresh = onUpdate,
             modifier = Modifier.fillMaxSize(),
+            enabled = enabled,
             content = { content() },
         )
     } else {
         content()
+    }
+}
+
+// 一覧の末尾からさらに上へ引っ張る操作の入れ物。更新できないとき (端末の dat) は、入れ物を作らず、そのまま出す。
+// [isUpdating] は更新の途中かどうか、[isRefreshing] は下の印を更新中にするかどうかである。
+// 印は、先頭の操作の印を 180 度回して、下の中央に重ねる。
+// [onConnectionChanged] には、操作の受け手を渡す。組み立てから外れるときは null を渡す。
+@Composable
+private fun PullUpBox(
+    canUpdate: Boolean,
+    isUpdating: Boolean,
+    isRefreshing: Boolean,
+    bottomInset: Dp,
+    onConnectionChanged: (PullUpConnection?) -> Unit,
+    onUpdate: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    if (!canUpdate) {
+        content()
+        return
+    }
+    // 引いた量と印の位置は保存しない。画面が組み立てから外れたら、捨てる。
+    val state = remember { PullToRefreshState() }
+    val scope = rememberCoroutineScope()
+    val currentIsUpdating by rememberUpdatedState(isUpdating)
+    val currentOnUpdate by rememberUpdatedState(onUpdate)
+    // 画面に触れているかどうか。組み立ての中では読まないので、変わっても組み直さない。
+    var isPressed by remember { mutableStateOf(false) }
+    val thresholdPx = with(LocalDensity.current) { PullToRefreshDefaults.PositionalThreshold.roundToPx().toFloat() }
+    val connection =
+        remember(thresholdPx, state, scope) {
+            PullUpConnection(
+                thresholdPx = thresholdPx,
+                isUpdating = { currentIsUpdating },
+                isPressed = { isPressed },
+                onPulled = { fraction -> scope.launch { state.snapTo(fraction) } },
+                onReleased = { scope.launch { state.animateToHidden() } },
+                onUpdate = { currentOnUpdate() },
+            )
+        }
+    DisposableEffect(connection, onConnectionChanged) {
+        onConnectionChanged(connection)
+        onDispose { onConnectionChanged(null) }
+    }
+    LaunchedEffect(connection, isUpdating, isRefreshing) {
+        // 引っ張っている途中で更新が始まったときに、引いた量を残さない。
+        if (isUpdating) connection.reset()
+        if (isRefreshing) state.animateToThreshold() else state.animateToHidden()
+    }
+    // 子より先に (Initial) 見るだけで、消費しない。
+    // 操作が取り消されたときは、Compose (ui 1.13.1) が、押していた指を離した形のイベントを作って届けるので、触れたままにはならない。
+    val watchPress =
+        Modifier.pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    isPressed = event.changes.any { it.pressed }
+                }
+            }
+        }
+    Box(modifier = Modifier.fillMaxSize().then(watchPress).nestedScroll(connection)) {
+        content()
+        PullToRefreshDefaults.Indicator(
+            state = state,
+            isRefreshing = isRefreshing,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottomInset).graphicsLayer { rotationZ = 180f },
+        )
     }
 }
 
