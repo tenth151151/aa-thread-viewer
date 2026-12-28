@@ -419,4 +419,44 @@ class DefaultBoardRepositoryTest {
             assertEquals(directories, boardFileStore.saved.keys)
             assertEquals(1, boardStore.observeAll().first().size)
         }
+
+    @Test
+    fun `read_cgiのURLで足すと、補った板のSETTING_TXTを取りに行き、補った板のURLで保存する`() =
+        runTest {
+            httpSource = FakeHttpSource("BBS_TITLE=やる夫板\r\n".toByteArray(Charset.forName("windows-31j")))
+
+            val result = repository().addBoard("https://example.com/a/test/read.cgi/board/1234567890/l50")
+
+            assertEquals(AddBoardResult.Added, result)
+            assertEquals(listOf("https://example.com/a/board/SETTING.TXT"), httpSource.requestedUrls)
+            assertEquals(setOf("example.com~a~board"), boardFileStore.saved.keys)
+            assertEquals(
+                listOf(Board("https://example.com/a/board/", "やる夫板", BoardType.ZeroChannelPlus)),
+                boardStore.observeAll().first(),
+            )
+        }
+
+    @Test
+    fun `板のトップのURLで足した板のスレッドのURLを入れると、もう追加されているという結果を返す`() =
+        runTest {
+            val repository = repository()
+            repository.addBoard("https://example.com/board/")
+
+            val result = repository.addBoard("https://example.com/test/r.cgi/board/1234567890/")
+
+            assertEquals(AddBoardResult.AlreadyAdded, result)
+            assertEquals(1, boardStore.observeAll().first().size)
+        }
+
+    @Test
+    fun `保存済みのr_cgiを含むURLの板をデータも消して消すと、そのURLのディレクトリを消し、補った板のディレクトリは消さない`() =
+        runTest {
+            val saved = Board("https://example.com/test/r.cgi/board/1234567890/", "前に足した板", BoardType.ZeroChannelPlus)
+            boardStore = FakeBoardStore(listOf(saved))
+
+            val result = repository().deleteBoard(saved.url, deleteData = true)
+
+            assertEquals(DeleteBoardResult.Deleted, result)
+            assertEquals(listOf("example.com~test~r.cgi~board~1234567890"), boardFileStore.deleted)
+        }
 }
