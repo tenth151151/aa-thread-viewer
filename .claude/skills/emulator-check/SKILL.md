@@ -21,12 +21,13 @@ description: 起動済みのエミュレータにアプリを入れて、dat を
   - 変えるのは worker だけで、依頼に、その設定を変えての確かめ (ネットワークは、オフラインのときやネットワークの状態の確かめ) が書かれているときだけです。reviewer と supervisor は変えません。
   - 始める前の値を控えます。空や想定外の値のときは、変えずに止めて、読んだ値を伝えます。
   - 文字の大きさは、控える値も変える値も、0.85 から 2.0 まで (両端を含みます) にします。範囲の外なら、変えずに止めます。この範囲は本プロジェクトの決まりで、端末の設定画面で選べる範囲と同じかは確かめていません。
-  - 設定は 1 つずつ変えます。1 つを戻し、読み直して控えた値と同じことを確かめてから、次を変えます。2 つの設定を組み合わせた確かめが要るときは、変えずに止めて伝えます。
-  - ネットワーク以外は、変える前に、戻したと確かめていない前の控えがないかを見ます (手順は手順 1 と手順 5 にあります)。ネットワークは、値をファイルに残さないので、対象外です。
+  - 依頼に、変える設定と値が書いてあれば、画面の向き、文字の大きさ、ナビゲーションの方式は、組み合わせて変えてかまいません。ネットワークと、上の 4 つにない設定は、組み合わせません。1 つを戻し、読み直して控えた値と同じことを確かめてから、次を変えます。これらを含む組み合わせた確かめが要るときは、変えずに止めて伝えます。
+  - ネットワーク以外は、変える前に、戻したと確かめていない前の控えがないかを見ます (手順 1 の「前の控えを確かめる」の節です。画面の向き、ナビゲーションの方式、文字の大きさは、`bin/emulator-settings.sh change` も変える前に見ます)。ネットワークは、値をファイルに残さないので、対象外です。
   - 変える操作を始めたあとは、途中で失敗しても、控えた値に戻し、読んで確かめて報告します。戻せないときは、止めて、今の値と控えた値を伝えます。
 - 設定を変えない確かめでも、はじめに、手順 1 の「前の控えを確かめる」の節を行います。
 - 元に戻せない操作 (アプリのアンインストール、端末のデータの削除やリセットなど) は、依頼がなければしません。ただし、手順 7 で、自分が置いたファイル (控えたパス) を消すことは除きます。要ると思ったときは、止めて伝えます (`.claude/agents/worker.md` の決まりと同じです)。
 - 途中で止めるとき (手順 1、2、5、6 などでユーザーに伝えて止めるとき) も、それまでに端末に置いたファイルを、手順 7 のとおり消してから報告します。置いたものがなければ、消すものはありません。設定を変えていたときは、控えた値に戻し、読んで確かめてから報告します。
+- 控えた値に戻すという上の決まり (変える操作の途中で失敗したときと、途中で止めるとき) は、`change` の終了コードが 0 から 3 のどれでもないか、分からないときは例外です。このときは、手順 5 の「画面の向き、ナビゲーションの方式、文字の大きさを切り替えるとき」の節の、この場合の項に従います。
 - 確認の証拠 (スクリーンショット、`uiautomator dump` の出力、端末に置く dat) は、メインの作業ツリーの `.tmp/<ブランチ名>/` に置きます。どの worktree で作業しても、同じ場所です。ユーザーが見るためのファイルで、`.gitignore` されています。置き場所の決まりは `CLAUDE.md` の「開発環境」の節にあります。下書きの UTF-8 の dat などの途中のファイルは、スクラッチパッドに置きます。
 - 出力先は、相対パスではなく、メインの作業ツリーから作った絶対パスで書きます。
   - メインの作業ツリーは、`git rev-parse --path-format=absolute --git-common-dir` が返すパスの 1 つ上のディレクトリです (`/post-merge-cleanup` と同じです)。
@@ -83,103 +84,28 @@ adb devices
     - ブランチを切り替えるのは、ユーザーか、supervisor の指示を受けた helper です。helper が切り替えるのは、ユーザーの確認を取ってからです。このスキルを使うエージェントは、自分では切り替えません。
     - 切り替えたときは、手順 2 に進む前に、`git branch --show-current` で、確かめるブランチに戻ったことを確かめます。戻っていないまま進むと、別のブランチのコードをビルドして入れ、確かめるブランチの結果として報告してしまうためです。戻っていないときは、先に進まずに止めて伝えます。
 - 一覧に `offline` や `unauthorized` の行があるときも、同じように止めて伝えます。
-- 端末が複数あるときは、`-s <シリアル>` を以降のすべての `adb` に付けます。
+- 端末が複数あるときは、`-s <シリアル>` を以降のすべての `adb` に付けます。`bin/emulator-settings.sh` には、`-s` の代わりに、環境変数 `ANDROID_SERIAL` で渡します (例: `ANDROID_SERIAL=<シリアル> bash bin/emulator-settings.sh check`)。
 
 確かめた環境として、`adb version` と、エミュレータの Android の版 (`adb shell getprop ro.build.version.release`) を控え、報告に書きます。つながらなかったときは、つながらなかったと報告し、版は書かなくてかまいません。
 
 ### 前の控えを確かめる
 
-設定を変えない確かめでも、毎回、つながったことを確かめたあと、アプリを入れたり画面を撮ったりする前に行います。前の作業が途中で止まり、設定が変わったままになっていることに気づくためです。
+設定を変えない確かめでも、毎回、つながったことを確かめたあと、アプリを入れたり画面を撮ったりする前に行います。前の作業が途中で止まり、設定が変わったままになっていることに気づくためです。作業ツリーの根元で実行します。
 
-- 控えは、手順 5 の「控える」などが、変える前の値を書くファイル (`.tmp/<ブランチ名>/settings-before-<kind>.txt`。あれば `-2` などが付きます) です。
+```bash
+bash bin/emulator-settings.sh check
+```
+
+- 控えは、`bin/emulator-settings.sh` の `change` などが、変える前の値を書くファイル (`.tmp/<ブランチ名>/settings-before-<名前>.txt`。あれば `-2` などが付きます) です。
 - 戻した印は、控えの隣の `<控えのファイル>.restored` です。戻し終えたか、ユーザーが今の値のままでよいとしたことを表します。
-- メインの作業ツリーの `.tmp/` の全体を探すので、別のブランチの控えも対象です。
-- 戻した印のない控えの値が今の値と違うときと、控えを探せないときと、控えの中身が読めないか想定外のときは、確かめに進まず、止めます。
-  - 設定を戻さず、印のファイルも作りません。出力の控えのファイルのパス、控えた値、今の値を伝えます。
+- 何を探して何で止まるか、出力、終了コード、控えのファイルの形は、`bin/emulator-settings.sh` の先頭のコメントが正です。
+- 作業ツリーに `bin/emulator-settings.sh` がないときは、確かめに進まず、止めて伝えます。
+- 終了コードが 0 でないときは、確かめに進まず、止めます。
+  - 設定を戻さず、印のファイルも作りません。出力の控えのファイルのパス、控えた値、今の値 (控えに当たらない失敗のときは、出力の理由) を伝えます。
   - ユーザーが値を控えた値に戻すと、次から通ります。今の値のままでよいときは、ユーザーが印のファイルを作ります。
-  - 控えが読めないか壊れているときは、控えた値を伝えられないので、パスと今の値を伝え、どうするか (印を作って進めるなど) をユーザーに決めてもらいます。
-- 戻した印のない控えの値が今の値と同じときは、止めずに進みます。設定を変えない確かめでも行うので、読むだけにして、印は作りません。印は、手順 5 の「控える」が作ります。
+  - 控えが読めないか壊れているときは、控えた値が分からないことがあるので、パス、出力の中身、今の値を伝え、どうするか (印を作って進めるなど) をユーザーに決めてもらいます。
+- 「今の値と同じで、戻した印のない控えがあります」が出ても、そのまま進みます。`check` は読むだけで、印を作りません。印は、`change` が作ります。
 - 控えを手で消したときや、別の clone で確かめたときは、戻し忘れに気づけません。`/post-merge-cleanup` は、戻した印のない控えがあるディレクトリを消さない決まりです。
-- 控えは端末を区別しないので、2 台以上の端末で使うと、別の端末の控えに印が付くことがあります。
-
-次の「共通の関数」のコードブロックに続けて、同じ Bash の呼び出しで、「確かめる」のコードを実行します。
-
-#### 共通の関数
-
-```bash
-# 変数 kind の設定の今の値を、控えのファイルと同じ「キー=値」の行で出す。
-read_now() {
-  local a r
-  case "$kind" in
-    rotation)
-      a="$(adb shell settings get system accelerometer_rotation | tr -d '\r')"
-      r="$(adb shell settings get system user_rotation | tr -d '\r')"
-      printf 'accelerometer_rotation=%s\nuser_rotation=%s\n' "$a" "$r" ;;
-    navigation) printf 'navigation_mode=%s\n' "$(adb shell settings get secure navigation_mode | tr -d '\r')" ;;
-    font) printf 'font_scale=%s\n' "$(adb shell settings get system font_scale | tr -d '\r')" ;;
-    *) return 1 ;;
-  esac
-}
-# 変数 values (「キー=値」の行) が、変数 kind の設定の許す値かを調べる。
-allowed() {
-  local re
-  case "$kind" in
-    rotation) re=$'^accelerometer_rotation=[01]\nuser_rotation=[01]$'; [[ "$values" =~ $re ]] ;;
-    navigation) [[ "$values" =~ ^navigation_mode=[02]$ ]] ;;
-    font) [[ "$values" =~ ^font_scale=[0-9]+([.][0-9]+)?$ ]] && awk -v v="${values#font_scale=}" 'BEGIN { exit !(v + 0 >= 0.85 && v + 0 <= 2.0) }' ;;
-    *) return 1 ;;
-  esac
-}
-# ナビゲーションの方式のときは、有効な overlay が values の方式の 1 つだけかを調べる。
-overlay_matches() {
-  local pkg on
-  [ "$kind" = navigation ] || return 0
-  case "$values" in
-    navigation_mode=0) pkg=threebutton ;;
-    navigation_mode=2) pkg=gestural ;;
-    *) return 1 ;;
-  esac
-  on="$(adb shell cmd overlay list --user current | tr -d '\r' | grep -F 'com.android.internal.systemui.navbar.' | grep -F '[x]')"
-  [ "$on" = "[x] com.android.internal.systemui.navbar.$pkg" ]
-}
-# 変数 file の控えから、kind と values を読む。読めないか想定外のときは、失敗にする。
-load_record() {
-  local name="${file##*/}"
-  kind="${name#settings-before-}"
-  kind="${kind%.txt}"
-  kind="${kind%-[0-9]*}"
-  # 「キー=値」の行だけを読み、控えに添えた overlay の一覧の行は値に含めない。
-  # 知らないキーや、同じキーが 2 回ある控えは、allowed が失敗にする。
-  values="$(grep -E '^[A-Za-z0-9_.-]+=' "$file")" && allowed
-}
-# メインの作業ツリーの .tmp/ の全体から、戻した印のない控えを探す。読むだけで、何も書かない。
-# 探せないときと、読めない控えや今の値と違う控えがあるときは、失敗にする。
-# 今の値と同じ控えは、配列 matched に入れる。
-check_records() {
-  local common tmp list records now
-  matched=()
-  common="$(git rev-parse --path-format=absolute --git-common-dir)" || { echo "前の控えを探せないので、止めます。" >&2; return 1; }
-  tmp="$(dirname "$common")/.tmp"
-  [ -e "$tmp" ] || return 0
-  list="$(find "$tmp/" -type f -name 'settings-before-*.txt')" || { echo "前の控えを探せないので、止めます。" >&2; return 1; }
-  mapfile -t records <<< "$list"
-  for file in "${records[@]}"; do
-    [ -n "$file" ] && [ ! -e "$file.restored" ] || continue
-    load_record || { echo "前の控えが読めないか、中身が想定外なので、止めます: $file" >&2; now="$(read_now)"; echo "今の値: ${now//$'\n'/ }" >&2; return 1; }
-    now="$(read_now)"
-    [ "$now" = "$values" ] && overlay_matches || { echo "戻したと確かめていない控えがあり、今の状態と違うので、止めます: $file" >&2; echo "控えた値: ${values//$'\n'/ } / 今の値: ${now//$'\n'/ }" >&2; [ "$kind" != navigation ] || adb shell cmd overlay list --user current >&2; return 1; }
-    echo "今の値と同じで、戻した印のない控えがあります: $file"
-    matched+=("$file")
-  done
-}
-```
-
-#### 確かめる
-
-```bash
-check_records || exit 1
-echo "前の控えの確かめを通りました。"
-```
 
 ## 2. ビルドして入れる
 
@@ -486,131 +412,60 @@ echo "ok=$ok"
 
 ### 画面の向き、ナビゲーションの方式、文字の大きさを切り替えるとき
 
-切り替えてよい条件と、値の条件は、「守ること」の節のとおりです。
+切り替えてよい条件は、「守ること」の節のとおりです。控える、変える、戻すは、`bin/emulator-settings.sh` で行い、`adb` で直接は変えません。何を確かめて止まるか、出力、終了コードは、スクリプトの先頭のコメントが正です。
 
-- 1 つの設定ごとに、控える、変える、効いたことを確かめる、戻す、の順に行います。
-- 手順 1 の「共通の関数」と、下の「控える」「変える」「戻す」のコードブロックを使います。控える、変える、戻すは、1 つずつ別の Bash の呼び出しで実行し、どの呼び出しにも、先頭に「共通の関数」を含めます。控える呼び出しには、「守ること」の節の、`evidence` と `evidence_path` を設定するコマンドも、先頭に含めます。
-- 控えた値は、控えるコードが証拠のディレクトリに作るファイル (`settings-before-<kind>.txt`。あれば `-2` などが付きます) に残ります。`kind` は、`rotation`、`navigation`、`font` のどれかです。変えるコードと戻すコードは、値をこのファイルから読むので、`file=` には控えるコードが出したパスを書きます。値は書き写しません。
-- 戻すコードは、控えた値と同じに戻ったことを読んで確かめると、控えのファイルの隣に、戻した印のファイル (`<控えのファイル>.restored`) を作ります。
-- 控えるコードは、変える前に、手順 1 の「前の控えを確かめる」の節と同じ `check_records` を実行します。変えた値を、始める前の値として控え直さないためです。止まる条件と、止まったときの扱いは、その節のとおりです。今の値と同じ控えには、これから控える設定の今の値が許す値のときに、戻した印を作って先に進みます。
-- 控えるコードは、控えを書いたあとに読み直し、控えた値と違えば、今作った控えを消して止まります。
-- 「控える」が止まったときは、変えません。出力を伝えます。
-- 「変える」が「変えずに止めます」で止まったときは、同じ控えで「変え始めます」が一度でも出ていたか、出たか分からない (呼び出しが途中で切れたときなど) なら、戻すコードを実行します。変えたあとに同じ控えで「変える」をやり直すと、今の値が控えと違うので、この形で止まるためです。一度も出ていないと分かっているときは、戻すコードを実行せず、控えのファイルを読み直して、ファイルの中身と出力を伝えます。今の値が控えと違うのは、ユーザーが手で変えたためかもしれないからです。ただし、戻した印 (`.restored`) がある控えでは、「変え始めます」が前に出ていても、戻し終えているか、ユーザーが今の値のままでよいとして印を付けているので (戻すコードも何も変えずに失敗します)、戻すコードを実行せず、今の値を読んで、控えた値と同じかを伝えます。
-- 同じ設定を別の値に変えたいときは、戻してから、控え直します。
-- 「変える」が「変え始めます」を出したあとは、失敗しても、戻すコードを実行します。途中で値が変わっていることがあるためです。
-- 「戻す」が失敗したときは、もう一度実行します。それでも失敗するときは、止めて、今の値と控えた値を伝えます。その控えに戻した印があるときは、戻すコードが「何も変えません」で失敗しても (戻して印を作った直後に呼び出しが切れた場合など)、失敗と扱わず、今の値を読んで、控えた値と同じかを伝えます。
-- 一覧にない設定を、「守ること」の節の条件で変えるときは、先に前の控えを確かめます。「控える」の呼び出しと同じものを先頭に含め、`check_records || exit 1` を実行します。控えのファイルは、`stem=settings-before-<設定の名前> ext=txt` として `evidence_path` で決めます。そのファイルには、控えた値と、その設定を読むコマンドを書きます。そのパスに `.restored` を付けた名前のファイルが既にあれば、使わずに、変えずに止めます。戻して読み直し、控えた値と同じだと確かめたら、印のファイルを作ります。印のないこの控えが残っていると、手順 1 の確かめと「控える」は、値を戻したあとでも、中身が想定外として止まります。このときは、出力の「今の値:」が空になるので、控えのファイルに書いたコマンドで今の値を読んで伝えます。ユーザーが値を確かめて、印のファイルを作ります。
+| 指定 | 許す値 |
+|---|---|
+| `rotation=<値>` (画面の向き) | 0 (縦) か 1 (横)。変えるときは、自動回転を切ります |
+| `font=<値>` (文字の大きさ) | 0.85 から 2.0 まで (両端を含みます) |
+| `navigation=<値>` (ナビゲーションの方式) | 0 (3 ボタン) か 2 (ジェスチャー) |
 
-| 設定 (`kind`) | 控える値と、許す値 | 変える値 (`target`) |
+依頼の設定を 1 回の `change` にまとめて渡し (1 つから 3 つ)、確かめが終わったら、出力の「控えのファイル:」のパスを `restore` に渡します。`change` と `restore` は、別々の Bash の呼び出しにします。
+
+```bash
+bash bin/emulator-settings.sh change rotation=1 font=2.0
+```
+
+```bash
+bash bin/emulator-settings.sh restore '<控えのパス>'
+```
+
+同じ確かめの中で別の値にしたいときは、戻してから、もう一度 `change` を実行します。
+
+`change` が失敗したときは、終了コードで次のようにします。どの場合も、出力を伝え、変えた状態の確かめには進みません。
+
+| 終了コード | 状態 | すること |
 |---|---|---|
-| 画面の向き (`rotation`) | `accelerometer_rotation` が 0 か 1、`user_rotation` が 0 か 1 | `user_rotation` の値の 1 か 0 (`accelerometer_rotation` は 0 にします) |
-| ナビゲーションの方式 (`navigation`) | `navigation_mode` が 0 (3 ボタン) か 2 (ジェスチャー) で、有効な overlay がその方式の 1 つだけ | 書きません (`target=` のままにします。もう一方の方式にします) |
-| 文字の大きさ (`font`) | `font_scale` が 0.85 から 2.0 まで | 依頼の値 (0.85 から 2.0 まで) |
+| 1 | スクリプトは設定を変えていません | `restore` は実行せず、出力の理由を伝えます |
+| 2 | 変え始めましたが、控えた値に戻っていることを確かめました | `restore` は実行せず、何に失敗したかを伝えます |
+| 3 | 控えた値に戻ったことを確かめられていません | 出力の控えのパスで `restore` を実行します。失敗したときは、下の、`restore` が終了コード 1 か 3 で失敗したときの項のとおりです |
 
-画面の向きは、320x640 の縦長のエミュレータでは、`user_rotation` の 1 が横、0 が縦でした。`user_rotation` の 2 と 3、`navigation_mode` の 1 (2 ボタン)、値が `null` のときの戻し方は、確かめていないので、許す値に入れていません。
-
-コードを確かめた版は、adb 37.0.1 と Android 17 のエミュレータ (画面は 320x640) です。設定を変える操作と戻す操作の `adb` のコマンドは、次の範囲で実行しました。
-
-- 画面の向き: `accelerometer_rotation` が 1、`user_rotation` が 0 の状態から、横 (1) と縦 (0) に 1 回ずつ変え、そのつど戻しました。横にしたときは、dump が `rotation="1"` になりました。
-- ナビゲーションの方式: ジェスチャー (2) から 3 ボタン (0) に 1 回変え、戻しました。3 ボタンから始めてジェスチャーに変える場合は、実行していません。
-- 文字の大きさ: 1.0 から 2.0 に 1 回変え、戻しました。2.0 にすると、アプリの板一覧の画面の文字が大きくなりました。ほかの値は、エミュレータでは変えていません。
-
-設定を変える操作と戻す操作の `adb` のコマンドのほかは、次のとおり確かめました。
-
-- 「前の控えを確かめる」のコードは、使い捨てのリポジトリで、エミュレータの今の値を読ませて、次の 3 つの状態で 1 回ずつ実行しました。控えのファイルがない状態では、通りました。3 つの設定の控えの値が今の値と同じ状態では、3 つの控えのパスを出して通りました。文字の大きさの控えの値だけを今の値と違う値に書き換えた状態では、このコードが終了コード 1 で止まりました。
-- 「控える」は、使い捨てのリポジトリで、エミュレータの 3 つの設定を 1 回ずつ読んで控えました。
-- 今の形の「変える」「戻す」のコードブロックを通して実行すること、前の控えが読めないときの出力、読み直した値が違うときの扱いは、偽の `adb` でだけ試しました。
-
-#### 控える
-
-```bash
-want_kind=<rotation か navigation か font>
-check_records || exit 1
-kind="$want_kind"
-values="$(read_now)"
-allowed && overlay_matches || { echo "許す値ではないので、変えずに止めます: ${values//$'\n'/ }" >&2; [ "$kind" != navigation ] || adb shell cmd overlay list --user current >&2; exit 1; }
-for file in "${matched[@]}"; do
-  date > "$file.restored" || { echo "戻した印を作れないので、変えずに止めます: $file" >&2; exit 1; }
-  echo "今の値と同じ控えに、戻した印を作りました: $file"
-done
-stem="settings-before-$kind" ext=txt
-file="$(evidence_path)"
-[ ! -e "$file.restored" ] || { echo "控えより先に戻した印があるので、変えずに止めます: $file.restored" >&2; exit 1; }
-content="$values"
-if [ "$kind" = navigation ]; then
-  overlays="$(adb shell cmd overlay list --user current | tr -d '\r' | grep -F 'com.android.internal.systemui.navbar.')" || { echo "overlay の一覧を読めないので、変えずに止めます。" >&2; exit 1; }
-  content+=$'\n'"$overlays"
-fi
-# 書けなかったときと、読み直した値が違うときは、今作ったばかりの控えを消す。
-want_values="$values"
-printf '%s\n' "$content" > "$file" && load_record && [ "$values" = "$want_values" ] || {
-  echo "控えた値をファイルに書けないか、読み直すと違うので、変えずに止めます。" >&2
-  rm -f "$file" || echo "作った控えが残り、このままでは次の「控える」も止まることがあります。ユーザーに伝えます: $file" >&2
-  exit 1
-}
-echo "$file"
-cat "$file"
-```
-
-#### 変える
-
-```bash
-file=<控えのファイル> target=<変える値>
-[ -f "$file" ] && [ ! -e "$file.restored" ] && load_record || { echo "控えのファイルがないか、戻した印があるか、中身が想定外なので、変えずに止めます: $file" >&2; exit 1; }
-before="$values"
-case "$kind" in
-  rotation) values=$'accelerometer_rotation=0\n'"user_rotation=$target" ;;
-  navigation) if [ "$before" = navigation_mode=0 ]; then values=navigation_mode=2; else values=navigation_mode=0; fi ;;
-  font) values="font_scale=$target" ;;
-esac
-allowed || { echo "変える値が許す値ではないので、変えずに止めます: ${values//$'\n'/ }" >&2; exit 1; }
-after="$values"
-values="$before"
-now="$(read_now)"
-[ "$now" = "$before" ] && overlay_matches || { echo "今の状態が控えと違うので、変えずに止めます。今の値: ${now//$'\n'/ } / 控えた値: ${before//$'\n'/ }" >&2; exit 1; }
-echo "変え始めます。このあとは、失敗しても戻すコードを実行します。"
-fail() { echo "変えられませんでした。戻すコードを実行します。" >&2; exit 1; }
-case "$kind" in
-  rotation)
-    adb shell settings put system accelerometer_rotation 0 || fail
-    adb shell settings put system user_rotation "$target" || fail ;;
-  navigation)
-    if [ "$after" = navigation_mode=0 ]; then pkg=threebutton; else pkg=gestural; fi
-    adb shell cmd overlay enable-exclusive --category "com.android.internal.systemui.navbar.$pkg" || fail ;;
-  font) adb shell settings put system font_scale "$target" || fail ;;
-esac
-sleep 2
-now="$(read_now)"
-echo "${now//$'\n'/ }"
-[ "$now" = "$after" ] || fail
-```
+- `change` の終了コードが 0 から 3 のどれでもないか、分からないときは、次のようにします。
+  - 切れた呼び出しの出力に「控えのファイル: <パス>」と「変え始めます。」の両方があるときだけ、そのパスで `restore` を実行します。
+  - どちらかがないときと、出力が取れないときは、戻さずに止めて、`check` の出力と一緒に伝えます。ブランチや設定の名前から、今回の控えを推測しません。前の作業の控えと取り違えて、ユーザーが変えた値を上書きするおそれがあるためです。
+- `restore` が途中で切れたときは、同じパスで、もう一度実行します。戻した印があると出たときは、下の、戻した印がある控えの項のとおりです。
+- `restore` が終了コード 1 か 3 で失敗したときは (下の、戻した印がある控えの項の場合を除きます)、もう 1 回だけ実行します (`change` が終了コード 3 のあとに実行した `restore` も同じです)。それでも失敗するときは、止めて、今の値と控えた値を伝え、ユーザーに手で戻してもらいます。
+- `restore` が終了コード 2 のときは、控えた値には戻っていて、戻した印を作れていません。そのことと控えのパスを伝えます。
+- 戻した印がある控えでは、`restore` は何も変えずに失敗します (戻して印を作った直後に呼び出しが切れた場合など)。失敗と扱わず、今の値を読んで、控えた値と同じかを伝えます。読むコマンドは、`accelerometer_rotation`、`user_rotation`、`font_scale` が `adb shell settings get system <キー>`、`navigation_mode` が `adb shell settings get secure navigation_mode` です。
 
 効いたかは、次のように確かめます。
 
 - 画面の向きは、取り直した dump の `<hierarchy rotation="…">` と `bounds` で確かめます。
 - 文字の大きさは、取り直した dump の文字の `bounds` か、スクリーンショットで確かめます。
 
-#### 戻す
+端末について、確かめた版 (adb 37.0.1、Android 17 のエミュレータ、画面は 320x640) で、`adb` のコマンドで設定を変えて、次のことを観察しました。
 
-```bash
-file=<控えのファイル>
-[ -f "$file" ] && [ ! -e "$file.restored" ] && load_record || { echo "控えのファイルがないか、戻した印があるか、中身が想定外なので、何も変えません: $file" >&2; exit 1; }
-case "$kind" in
-  rotation)
-    auto="${values%%$'\n'*}"
-    adb shell settings put system user_rotation "${values##*=}"
-    adb shell settings put system accelerometer_rotation "${auto#*=}" ;;
-  navigation)
-    if [ "$values" = navigation_mode=0 ]; then pkg=threebutton; else pkg=gestural; fi
-    adb shell cmd overlay enable-exclusive --category "com.android.internal.systemui.navbar.$pkg" ;;
-  font) adb shell settings put system font_scale "${values#*=}" ;;
-esac
-sleep 2
-now="$(read_now)"
-[ "$now" = "$values" ] && overlay_matches || { echo "戻せていません。今の値: ${now//$'\n'/ } / 控えた値: ${values//$'\n'/ }" >&2; [ "$kind" != navigation ] || adb shell cmd overlay list --user current >&2; exit 1; }
-date > "$file.restored" || { echo "元の値に戻りましたが、戻した印を作れません: $file" >&2; exit 1; }
-echo "元の値に戻りました: ${now//$'\n'/ }"
-```
+- 画面の向きは、`user_rotation` の 1 が横、0 が縦でした。`accelerometer_rotation` が 1、`user_rotation` が 0 の状態から、横 (1) と縦 (0) に 1 回ずつ変え、そのつど戻しました。横にしたときは、dump が `rotation="1"` になりました。
+- ナビゲーションの方式は、ジェスチャー (2) から 3 ボタン (0) に 1 回変え、戻しました。3 ボタンから始めてジェスチャーに変えることは、実行していません。
+- 文字の大きさは、1.0 から 2.0 に 1 回変え、戻しました。2.0 にすると、アプリの板一覧の画面の文字が大きくなりました。ほかの値は、エミュレータでは変えていません。
+- `user_rotation` の 2 と 3、`navigation_mode` の 1 (2 ボタン)、値が `null` のときの戻し方は、確かめていないので、許す値に入れていません。
+
+一覧にない設定を、「守ること」の節の条件で変えるときは、次のとおりにします。
+
+- 先に、`bash bin/emulator-settings.sh check` を実行し、終了コードが 0 のときだけ進みます。
+- 控えのファイルは、`stem=settings-before-<設定の名前> ext=txt` として `evidence_path` で決めます (「守ること」の節の、`evidence` と `evidence_path` を設定するコマンドを、同じ呼び出しの先頭に含めます)。そのファイルには、控えた値と、その設定を読むコマンドを書きます。そのパスに `.restored` を付けた名前のファイルが既にあれば、使わずに、変えずに止めます。
+- 戻して読み直し、控えた値と同じだと確かめたら、印のファイルを作ります。
+- 印のないこの控えが残っていると、`check` と `change` は、値を戻したあとでも、中身が想定外として止まります。出力の「今の値:」はスクリプトが扱う 3 つの設定の値なので、控えのファイルに書いたコマンドで今の値を読んで伝えます。ユーザーが値を確かめて、印のファイルを作ります。
 
 ### システムバーの分の余白を確かめるとき
 
@@ -659,7 +514,7 @@ adb shell dumpsys window | grep -n 'type=navigationBars'
 
 ## 7. 置いたファイルを消す
 
-設定を変えていたときは、先に、控えた値に戻っていることを読んで確かめます。確かめ終わったとき、または途中で止めるときは、確かめるために端末に置いたファイル (`/sdcard/Download/` に置いた dat、`uiautomator dump` の出力先など) を消します。
+設定を変えていたときは、先に、控えた値に戻っていることを読んで確かめます (「守ること」の節の、`change` の終了コードの例外の項で、戻さずに止める場合は除きます)。確かめ終わったとき、または途中で止めるときは、確かめるために端末に置いたファイル (`/sdcard/Download/` に置いた dat、`uiautomator dump` の出力先など) を消します。
 
 - 置くたびに、置いたパスを控えておきます。
 - 消すのは、控えたパスだけです。1 つずつ `adb shell rm -f <パス>` で消します。ワイルドカードと `-r` は使いません。`push` が失敗してファイルができなかったときや、手順 5 の取り直しで消したあとに最後の dump が失敗したときは、ファイルがないことがあるので、`rm -f` で消します (`-f` は、ないファイルの `No such file` を失敗にしないためで、消す対象は控えたパスのままです)。
