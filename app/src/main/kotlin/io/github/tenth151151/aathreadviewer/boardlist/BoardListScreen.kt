@@ -13,6 +13,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -39,6 +41,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -263,12 +266,25 @@ private fun AddBoardDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = stringResource(R.string.board_list_add)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // 中身がダイアログに入りきらないと見切れるおそれがあるので、スクロールできるようにする。
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 OutlinedTextField(
                     value = input,
                     onValueChange = { input = it },
                     label = { Text(text = stringResource(R.string.add_board_url_label)) },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions =
+                        KeyboardActions(
+                            onDone = {
+                                if (state.canConfirm) onAddBoard(input)
+                                // 確定できないときもキーボードは閉じる。閉じるのは、完了キーの既定の動きに任せる。
+                                defaultKeyboardAction(ImeAction.Done)
+                            },
+                        ),
                     isError = state.failure != null,
                 )
                 state.failure?.let {
@@ -284,7 +300,7 @@ private fun AddBoardDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onAddBoard(input) }, enabled = !state.isAdding) {
+            TextButton(onClick = { onAddBoard(input) }, enabled = state.canConfirm) {
                 Text(text = stringResource(R.string.add_board_confirm))
             }
         },
@@ -354,6 +370,15 @@ private fun RenameBoardDialog(
                     onValueChange = { input = it },
                     label = { Text(text = stringResource(R.string.rename_board_label)) },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions =
+                        KeyboardActions(
+                            onDone = {
+                                if (state.canConfirm(input)) onRename(input)
+                                // 確定できないときもキーボードは閉じる。閉じるのは、完了キーの既定の動きに任せる。
+                                defaultKeyboardAction(ImeAction.Done)
+                            },
+                        ),
                     isError = state.failure != null,
                 )
                 state.failure?.let {
@@ -369,7 +394,7 @@ private fun RenameBoardDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onRename(input) }, enabled = !state.isRenaming && input.trim().isNotEmpty()) {
+            TextButton(onClick = { onRename(input) }, enabled = state.canConfirm(input)) {
                 Text(text = stringResource(R.string.rename_board_confirm))
             }
         },
