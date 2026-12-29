@@ -30,7 +30,10 @@ sealed interface BoardListState {
 data class AddBoardDialogState(
     val isAdding: Boolean = false,
     val failure: AddBoardFailure? = null,
-)
+) {
+    /** 確定できるか。ボタンと完了キーで使う。URL が空でも確定でき、失敗の理由は確定のあとに出す。 */
+    val canConfirm: Boolean get() = !isAdding
+}
 
 /** 板を足せなかった理由。画面が、理由ごとに違う文を出す。 */
 enum class AddBoardFailure {
@@ -46,7 +49,10 @@ data class RenameBoardDialogState(
     val displayName: String,
     val isRenaming: Boolean = false,
     val failure: RenameBoardFailure? = null,
-)
+) {
+    /** 入力欄の文字が [input] のときに確定できるか。ボタンと完了キーで使う。 */
+    fun canConfirm(input: String): Boolean = !isRenaming && input.trim().isNotEmpty()
+}
 
 /** 表示名を変えられなかった理由。画面が、理由ごとに違う文を出す。 */
 enum class RenameBoardFailure {
