@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -341,7 +343,12 @@ private fun RenameBoardDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = stringResource(R.string.rename_board_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // 中身がダイアログに入りきらないと見切れるおそれがあるので、スクロールできるようにする。
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(text = state.url, style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(
                     value = input,
                     onValueChange = { input = it },
@@ -400,8 +407,13 @@ private fun DeleteBoardDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = stringResource(R.string.delete_board_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // 中身がダイアログに入りきらないと見切れるおそれがあるので、スクロールできるようにする。
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Text(text = stringResource(R.string.delete_board_message, state.displayName))
+                Text(text = state.url, style = MaterialTheme.typography.bodySmall)
                 Row(
                     modifier =
                         Modifier.toggleable(
@@ -766,6 +778,64 @@ private fun BoardListContentDataNotDeletedPreview() {
                             "Sample board A",
                             failure = DeleteBoardFailure.DataNotDeleted,
                         ),
+                ),
+            onOpenAddDialog = {},
+            onCloseAddDialog = {},
+            onAddBoard = {},
+            onOpenRenameDialog = { _, _ -> },
+            onCloseRenameDialog = {},
+            onRenameBoard = {},
+            onOpenDeleteDialog = { _, _ -> },
+            onCloseDeleteDialog = {},
+            onDeleteBoard = {},
+            onOpenDat = {},
+            onOpenFontLicense = {},
+            onOpenBoard = { _, _ -> },
+        )
+    }
+}
+
+private const val PREVIEW_LONG_URL =
+    "https://very-long-subdomain-name.example.com/a-very-long-board-directory-name-for-preview/"
+
+private const val PREVIEW_LONG_DISPLAY_NAME =
+    "A very long board display name that does not fit on a single line of the dialog"
+
+@Preview(showBackground = true)
+@Composable
+private fun BoardListContentRenamingLongTextPreview() {
+    AAThreadViewerTheme {
+        BoardListContent(
+            uiState =
+                BoardListUiState(
+                    boards = BoardListState.Loaded(previewBoards),
+                    renameDialog = RenameBoardDialogState(PREVIEW_LONG_URL, PREVIEW_LONG_DISPLAY_NAME),
+                ),
+            onOpenAddDialog = {},
+            onCloseAddDialog = {},
+            onAddBoard = {},
+            onOpenRenameDialog = { _, _ -> },
+            onCloseRenameDialog = {},
+            onRenameBoard = {},
+            onOpenDeleteDialog = { _, _ -> },
+            onCloseDeleteDialog = {},
+            onDeleteBoard = {},
+            onOpenDat = {},
+            onOpenFontLicense = {},
+            onOpenBoard = { _, _ -> },
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun BoardListContentDeletingLongTextPreview() {
+    AAThreadViewerTheme {
+        BoardListContent(
+            uiState =
+                BoardListUiState(
+                    boards = BoardListState.Loaded(previewBoards),
+                    deleteDialog = DeleteBoardDialogState(PREVIEW_LONG_URL, PREVIEW_LONG_DISPLAY_NAME),
                 ),
             onOpenAddDialog = {},
             onCloseAddDialog = {},
