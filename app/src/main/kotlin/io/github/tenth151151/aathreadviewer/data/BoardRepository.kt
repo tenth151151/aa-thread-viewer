@@ -7,10 +7,12 @@ interface BoardRepository {
     /**
      * 板を、足した順に出す。足されたり変わったりするたびに、新しい一覧を出す。
      *
-     * 一覧を読めなかったときは、Flow を [java.io.IOException] か [androidx.sqlite.SQLiteException] で終える。
+     * データベースのファイルが壊れていて読めないときなどは、Flow を [java.io.IOException] か [androidx.sqlite.SQLiteException] で終える。
      * 呼び出し側は、この 2 つだけを「一覧を読めなかった」ものとして扱う。
-     * 保存した値が今の型に合わないとき (例: [BoardType] の定数の名前を変えたり消したりしたあと) は、
-     * この約束の外で、ほかの例外で終わることがある。
+     * 次のときは、この約束の外になる。
+     * - データベースを開く段階で、ロックのファイルを開けないときや、スキーマや version が今のアプリと合わないと分かったときは、ほかの例外で終わることがある (Room 3.0.3 では [IllegalStateException])。
+     * - 保存した値や列が今の型に合わないとき (例: [BoardType] の定数の名前を変えたり消したりしたあと) は、ほかの例外で終わることがある。
+     * - 一覧を出したあとの読み直しで、変更の確認に失敗したときは、Flow を終えず、新しい一覧も出さないことがある (Room 3.0.3)。
      */
     fun observeBoards(): Flow<List<Board>>
 
