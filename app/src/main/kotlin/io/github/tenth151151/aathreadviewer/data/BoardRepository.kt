@@ -10,8 +10,8 @@ interface BoardRepository {
     /**
      * 板を、足した順に出す。足されたり変わったりするたびに、新しい一覧を出す。
      *
-     * データベースのファイルが壊れていて読めないときなどは、Flow を [java.io.IOException] か [androidx.sqlite.SQLiteException] で終える。
-     * 呼び出し側は、この 2 つだけを「一覧を読めなかった」ものとして扱う。
+     * データベースのファイルが壊れていて読めないときなどは、Flow を [BoardListLoadException] で終える。
+     * 呼び出し側は、これだけを「一覧を読めなかった」ものとして扱う。
      * 次のときは、この約束の外になる。
      * - データベースを開く段階で、ロックのファイルを開けないときや、スキーマや version が今のアプリと合わないと分かったときは、ほかの例外で終わることがある (Room 3.0.3 では [IllegalStateException])。
      * - 保存した値や列が今の型に合わないとき (例: [BoardType] の定数の名前を変えたり消したりしたあと) は、ほかの例外で終わることがある。
@@ -46,6 +46,14 @@ interface BoardRepository {
         deleteData: Boolean,
     ): DeleteBoardResult
 }
+
+/**
+ * [BoardRepository.observeBoards] が、板の一覧を読めなかったときに、Flow を終える例外。もとの例外は [cause] に持つ。
+ * データベースのライブラリの型を、画面に出さないためにある。
+ */
+class BoardListLoadException(
+    cause: Throwable,
+) : Exception(cause)
 
 /** 板を足した結果。画面が、利用者に違う文で知らせるために分ける。 */
 sealed interface AddBoardResult {

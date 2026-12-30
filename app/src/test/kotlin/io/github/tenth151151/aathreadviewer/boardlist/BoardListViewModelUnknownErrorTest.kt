@@ -1,9 +1,9 @@
 package io.github.tenth151151.aathreadviewer.boardlist
 
 import androidx.lifecycle.SavedStateHandle
-import androidx.sqlite.SQLiteException
 import io.github.tenth151151.aathreadviewer.data.AddBoardResult
 import io.github.tenth151151.aathreadviewer.data.Board
+import io.github.tenth151151.aathreadviewer.data.BoardListLoadException
 import io.github.tenth151151.aathreadviewer.data.BoardType
 import io.github.tenth151151.aathreadviewer.data.DeleteBoardResult
 import io.github.tenth151151.aathreadviewer.data.FakeBoardRepository
@@ -66,10 +66,18 @@ class BoardListViewModelUnknownErrorTest {
         }
 
     @Test
+    fun `一覧の読み込みが、BoardListLoadExceptionに包まれていないIOExceptionで終わったら、不明な問題の状態にして、ログに残す`() =
+        runViewModelTest {
+            val viewModel = viewModelAfterFailure(FakeBoardRepository(), IOException("包まれていない"))
+
+            assertEquals(BoardListState.LoadFailed(BoardListFailure.Unknown), viewModel.uiState.value.boards)
+            assertEquals(listOf("板の一覧の読み込み" to "包まれていない"), log.messages())
+        }
+
+    @Test
     fun `一覧の読み込みの想定した失敗は、ログに残さない`() =
         runViewModelTest {
-            viewModelAfterFailure(FakeBoardRepository(), IOException("読めない"))
-            viewModelAfterFailure(FakeBoardRepository(), SQLiteException("読めない"))
+            viewModelAfterFailure(FakeBoardRepository(), BoardListLoadException(IOException("読めない")))
 
             assertEquals(emptyList<Pair<String, String?>>(), log.messages())
         }
@@ -87,7 +95,7 @@ class BoardListViewModelUnknownErrorTest {
     fun `想定した失敗のあとの再試行は、読み込み中にしてから、一覧を集め直す`() =
         runViewModelTest {
             val repository = FakeBoardRepository()
-            val viewModel = viewModelAfterFailure(repository, IOException("読めない"))
+            val viewModel = viewModelAfterFailure(repository, BoardListLoadException(IOException("読めない")))
             repository.emitBoards(boards)
 
             viewModel.retry()
@@ -118,7 +126,7 @@ class BoardListViewModelUnknownErrorTest {
     fun `再試行を続けて呼んでも、一覧を集める処理は1つだけで、読めたあとの再試行は何もしない`() =
         runViewModelTest {
             val repository = FakeBoardRepository()
-            val viewModel = viewModelAfterFailure(repository, IOException("読めない"))
+            val viewModel = viewModelAfterFailure(repository, BoardListLoadException(IOException("読めない")))
             repository.emitBoards(boards)
 
             viewModel.retry()

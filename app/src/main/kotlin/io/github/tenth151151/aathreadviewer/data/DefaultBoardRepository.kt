@@ -9,6 +9,7 @@ import io.github.tenth151151.aathreadviewer.di.AatvDispatchers
 import io.github.tenth151151.aathreadviewer.di.Dispatcher
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
@@ -30,7 +31,11 @@ class DefaultBoardRepository
         private val boardType: BoardType,
         @Dispatcher(AatvDispatchers.IO) private val dispatcher: CoroutineDispatcher,
     ) : BoardRepository {
-        override fun observeBoards(): Flow<List<Board>> = boardStore.observeAll()
+        override fun observeBoards(): Flow<List<Board>> =
+            boardStore.observeAll().catch {
+                if (it !is IOException && it !is SQLiteException) throw it
+                throw BoardListLoadException(it)
+            }
 
         override suspend fun addBoard(input: String): AddBoardResult = withContext(dispatcher) { add(input) }
 
@@ -42,7 +47,7 @@ class DefaultBoardRepository
                     is BoardUrlResult.Valid -> parsed.board
                 }
             // データベースの失敗 (ディスクの空きがないときなど) は、足せなかった理由として、保存できなかったにまとめる。
-            // 一覧を読む所は、`observeBoards()` の約束と同じく、`IOException` と `SQLiteException` を読めなかったものとして扱う。
+            // 一覧を読む所は、`observeBoards()` が `BoardListLoadException` に直すのと同じ `IOException` と `SQLiteException` を、読めなかったものとして扱う。
             val alreadyAdded =
                 try {
                     boardStore.observeAll().first().any { it.url == board.value }
