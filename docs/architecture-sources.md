@@ -45,6 +45,8 @@ Android の設計の決まり (`.claude/rules/architecture.md` と `.claude/rule
 - Now in Android の `SyncUtilities.kt` (`suspendRunCatching`): https://github.com/android/nowinandroid/blob/main/core/data/src/main/kotlin/com/google/samples/apps/nowinandroid/core/data/SyncUtilities.kt
 - ログに機密の情報を出すことのリスク (debug でないビルドでは logcat への出力を無害化すること): https://developer.android.com/privacy-and-security/risks/log-info-disclosure
 - `android.util.Log` のリファレンス: https://developer.android.com/reference/android/util/Log
+- square/logcat の README (入れ方と、ラムダを評価する条件): https://github.com/square/logcat
+- ログのレベルの指針 (ERROR、WARN、INFO は残り、DEBUG は実行時に取り除かれること): https://source.android.com/docs/core/tests/debug/understanding-logging
 - Compose の Snackbar (数秒で消えること): https://developer.android.com/develop/ui/compose/components/snackbar
 - ローカル単体テスト (Android のクラスのメソッドが例外を投げること): https://developer.android.com/training/testing/local-tests
 - kotlinx.coroutines の Flow の `catch` 演算子 (下流の例外を受けないこと): https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines.flow/catch.html

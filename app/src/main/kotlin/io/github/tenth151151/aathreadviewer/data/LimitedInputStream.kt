@@ -17,7 +17,9 @@ class LimitedInputStream(
     private val input: InputStream,
     private val maxBytes: Int,
 ) : InputStream() {
-    private var count = 0L
+    /** [input] から読んだバイト数。 */
+    var bytesRead = 0L
+        private set
 
     override fun read(): Int {
         checkNotExceeded()
@@ -33,8 +35,8 @@ class LimitedInputStream(
     ): Int {
         if (len == 0) return 0
         checkNotExceeded()
-        // 上限を超えたあとは checkNotExceeded で投げるので、ここでは count は maxBytes 以下であり、remaining は 1 以上になる。
-        val remaining = maxBytes.toLong() + 1 - count
+        // 上限を超えたあとは checkNotExceeded で投げるので、ここでは bytesRead は maxBytes 以下であり、remaining は 1 以上になる。
+        val remaining = maxBytes.toLong() + 1 - bytesRead
         val read = readFromInput { input.read(b, off, minOf(len.toLong(), remaining).toInt()) }
         if (read > 0) add(read)
         return read
@@ -43,11 +45,11 @@ class LimitedInputStream(
     override fun close() = input.close()
 
     private fun checkNotExceeded() {
-        if (count > maxBytes) throw tooLarge()
+        if (bytesRead > maxBytes) throw tooLarge()
     }
 
     private fun add(read: Int) {
-        count += read
+        bytesRead += read
         checkNotExceeded()
     }
 

@@ -173,6 +173,7 @@ dependencies {
     ksp(libs.androidx.room3.compiler)
     implementation(libs.androidx.sqlite.bundled)
     implementation(libs.okhttp)
+    implementation(libs.logcat)
 
     testImplementation(libs.junit)
     testImplementation(libs.androidx.sqlite.bundled.jvm)

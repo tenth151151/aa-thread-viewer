@@ -125,11 +125,11 @@ UI 層とデータ層の 2 層で作ります。
 - Repository で広く受けてよいのは、呼び出し側に例外を返せない `@ApplicationScope` の処理の入口だけです。今、これに当たるのは `DefaultReadingPositionRepository.save` だけです。受けた例外は、画面には出さず、ログに残します。
 - アプリが保存した板の URL を `BoardUrl.parse` で読めないときは、アプリの側の誤りとして、Repository は `IllegalArgumentException` を投げ、ここに書いた扱いになります (`DefaultThreadRepository` と `DefaultThreadListRepository`)。板をデータごと消すとき (`DefaultBoardRepository.deleteBoard`) は、`DeleteBoardResult.Failed` を返します。
 
-ログは、`UnknownErrorLog` に渡します。
+想定していない例外のログは、`UnknownErrorLog` に渡します。ほかのログの決まりは、「ログ」の節にあります。
 
 - 書くのは、どの処理かを示す決まった文と、例外の型とスタックトレースです。例外のメッセージは、debug ビルドでは書き、release ビルドでは書きません (板の URL やファイルのパスが入ることがあるため)。
 - 処理を示す文に、URL、板の名前、スレッドのキー、入力した文字を入れません。
-- 想定した失敗は、残しません。
+- 想定した失敗は、`UnknownErrorLog` には残しません。
 
 取り消しと、受けられないものは、次のとおりです。
 
@@ -138,12 +138,36 @@ UI 層とデータ層の 2 層で作ります。
 - 画面の描画中の例外、処理の入口で囲んだ外で出る例外、`Error` は、受けられず、アプリが落ちます。
 - 根拠と確かめた事実は、`.claude/rules/architecture-details.md` の「例外の扱い」の節にあります。
 
+## ログ
+
+- ログは、square/logcat の `logcat { "…" }` で書きます (DEBUG 以外は `logcat(LogPriority.WARN) { "…" }` の形です)。`AatvApplication` が出力先を入れ、debuggable なビルドではすべてのレベル、そうでないビルドでは WARN 以上だけを出します。
+- `android.util.Log`、`print`、`println`、`System.out`、`System.err`、`printStackTrace` は、直接使いません。例外は `log/AndroidUnknownErrorLog` だけです。`bin/check-direct-logging.sh` が、CI と pre-push で検査します。
+- `logcat` はグローバルな関数で、「DI」の節の「グローバルな状態から取り出したりしません」の項の例外です。例外は、`logcat` でのログ出力に限ります。
+- レベルは、次のように使い分けます。迷ったら DEBUG にします。どの失敗をどのレベルにするかの指針は、下の 2 つの公式のページと `android.util.Log` のリファレンスには見つからなかったので、この使い分けはこのプロジェクトの決めごとです。
+
+  | レベル | 使うところ |
+  |---|---|
+  | VERBOSE | 調べものの間だけ要る細かい経過 |
+  | DEBUG | 処理の結果 |
+  | INFO | まれな節目 |
+  | WARN | 想定した失敗 (通信の失敗など) と、処理は続けられたがアプリかデータがおかしいとき |
+  | ERROR | `UnknownErrorLog` だけ |
+  | ASSERT | 使いません |
+
+- VERBOSE と DEBUG は、書く値を絞りません。例外のメッセージ、URL、利用者が入力した文字も書けます。
+- INFO 以上には、クリティカルな情報 (見ている板、スレッド、ファイルを特定できるもの、掲示板から取った中身、利用者が入力した文字、例外のメッセージ。例は、URL、ホスト名、板の名前、板のディレクトリ名、ファイルのパスと URI、スレッドのキーとタイトル、レスの本文、名前、メール欄、ID) を書きません。要るときは、DEBUG に分けて書きます。WARN 以上は debuggable でないビルドでも出るためです。INFO はそのビルドで出しませんが、Android のログのレベルの指針 (https://source.android.com/docs/core/tests/debug/understanding-logging) が、ERROR と WARN と同じく "These logs are always kept." としているので、同じ扱いにします。ログのリスクのページ (https://developer.android.com/privacy-and-security/risks/log-info-disclosure) は、"use tools like R8 to remove all log levels except warning and error." としています。
+  - `UnknownErrorLog` が debug ビルドで例外のメッセージを出すのは、この決まりの例外です (「例外の扱い」の節)。
+- 例外は、スタックトレースごと書きます (`asLog()`)。INFO 以上では、`loggedThrowable(error, includeMessage = false)` でメッセージを除きます。404 などのステータスの失敗は、ステータスだけを書きます。
+- Issue や PR にログを貼るときは、URL、レスの内容、ほかの上のクリティカルな情報を除きます。
+- 1 行や 1 レスごとの繰り返しの中と、描画 (Composable の本体) の中には、書きません。
+- タグは呼び出した所の `this` のクラス名になるので、コルーチンのブロックの中では直接呼ばず、クラスの関数から呼びます (確かめた事実は、`.claude/rules/architecture-details.md` の「ログ」の節)。
+
 ## DI
 
 Hilt を使い、コンストラクタ注入を守ります。
 
 - `Application` のクラス (`AatvApplication`) に `@HiltAndroidApp` を付け、`AndroidManifest.xml` の `<application>` に `android:name` で登録します。`MainActivity` には `@AndroidEntryPoint` を付けます。
-- クラスは、依存するものをコンストラクタで受け取ります。クラスの中で依存先を生成したり、グローバルな状態から取り出したりしません。
+- クラスは、依存するものをコンストラクタで受け取ります。クラスの中で依存先を生成したり、グローバルな状態から取り出したりしません。`logcat` でのログ出力の扱いは、「ログ」の節にあります。
 - Repository とデータ源は、interface と、`@Inject constructor` の実装にします。Module の `@Binds` で、interface に実装を結び付けます。
 - 自分で持っていないクラス (Android の framework のクラスや外部のライブラリのクラス。`ContentResolver`) は、コンストラクタに `@Inject` を付けられないので、Module の `@Provides` で渡します。公式のページは、外部のライブラリのクラス (Retrofit、OkHttpClient、Room のデータベースなど) は自分で持っていないので、コンストラクタ注入ができず、Hilt の Module の `@Provides` を付けた関数で渡せるとしています。
 - enum の値のように、`@Inject constructor` で作れない値 (`BoardType`) も、Module の `@Provides` で渡します。
@@ -171,7 +195,7 @@ Hilt と Room の版を上げたり、足したりするときの注意は、`.c
 - 機能のパッケージに、Screen、ViewModel、UiState と、画面のキー (`BoardListKey` など。Navigation 3 の `NavKey`) をまとめます。
 - Repository とデータ源は、`data/` に置きます。掲示板のファイル (dat、`SETTING.TXT`、`subject.txt`) を取得したり保存したりするデータ源と Repository も `data/` に置き、`dat/` の解析を使います。
 - `dat/` には、掲示板のファイル (dat、`SETTING.TXT`、`subject.txt`) の解析 (`Reader` から読んで `Post` などを作る、取得や保存をしないコード) だけを置きます。
-- 想定していない例外をログに残す interface と実装と、それを受ける関数は、`log/` に置きます。
+- 想定していない例外をログに残す interface と実装と、それを受ける関数、`logcat` の初期化の判定 (`LogSetup.kt`)、ログに渡す例外を作る関数 (`loggedThrowable`) は、`log/` に置きます。
 - `dat/` と `ui/theme/` は、共通として今の場所に置きます。
 - `MainActivity` と、`NavDisplay` を出す `AatvNavDisplay`、`AatvApplication`、バックスタックの操作の関数 (`BackStack.kt`) は、ルートのパッケージに置きます。
 - Hilt の Module と、qualifier (`@Dispatcher`) は、`di/` に置きます。

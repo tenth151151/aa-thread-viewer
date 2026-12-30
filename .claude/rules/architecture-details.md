@@ -82,7 +82,7 @@ paths:
   - architecture-samples の `TasksViewModel` は、一覧の Flow の例外を型を分けずに `catch` し、失敗の状態にします。Now in Android の `SyncUtilities.kt` の `suspendRunCatching` は、`CancellationException` を投げ直し、ほかの `Exception` をログに残して失敗の結果にします。
   - 読んだ範囲の公式のページでは、コードの誤りの例外を捕まえるべきかを書いた文は見つかりませんでした。本プロジェクトは、想定した失敗では具体的な型を捕まえる推奨に合わせますが、処理の入口で `Exception` を広く受ける点は、この推奨と違います。
 - Flow の `catch` 演算子の資料は、"This operator is transparent to exceptions that occur in downstream flow" としています。
-- ログの資料は、"Ensure all logging to `logcat` is sanitized in non-debug versions of your application." としています。release ビルドでは、`loggedThrowable` が、メッセージを除いた写しの例外を `Log.e` に渡します。写しは、同じ例外を 2 回写さないので、原因が輪になっていても、写しは輪になりません。debug ビルドでは、例外をそのまま渡します。
+- ログの資料は、"Ensure all logging to `logcat` is sanitized in non-debug versions of your application." としています。`AndroidUnknownErrorLog` は、`loggedThrowable` の `includeMessage` (メッセージを残すか) に、debuggable かどうかを渡します。release ビルドでは、`loggedThrowable` が、メッセージを除いた写しの例外を返し、それを `Log.e` に渡します。写しは、同じ例外を 2 回写さないので、原因が輪になっていても、写しは輪になりません。debug ビルドでは、例外をそのまま渡します。
   - Android 17 のエミュレータで、`isDebuggable = false` にしたビルド (R8 なし) の使い捨てのアプリに、使い捨てのコードからメッセージ付きの例外を投げさせると、ログには例外の型の名前とスタックトレースが出て、例外のメッセージは出ませんでした (1 回)。R8 を有効にしたビルドでは確かめていません。
   - debug ビルドかどうかは、`BuildConfig` をビルドの設定で作っていないので、`ApplicationInfo.FLAG_DEBUGGABLE` で判定します (`di/LogModule`)。
   - `Log` のリファレンスは "if any of the throwables in the cause chain is an `UnknownHostException`, then the stack trace is not logged." としています。この記述からは、debug ビルドで、原因の連なりに `UnknownHostException` があると、`Log.e` はスタックトレースを出しません。動かして確かめてはいません。
@@ -107,6 +107,22 @@ paths:
   - ロックのファイル (`boards.db.lck`) の場所をディレクトリにすると、新しいプロセスで起動するたびに、`IllegalStateException` で落ちました (4 回)。ディレクトリを消すと起動しました (1 回)。落ちたときは、Room の処理が別のスレッドで投げた例外が、板の一覧の Flow を集めている画面のコルーチンに届いていました。
   - 確かめていないこと: release ビルド、`stateIn` の中や `async` で出た例外、`@ApplicationScope` の `launch` で中断したあとに出た例外、`boards.db.lck` 以外の原因で開けないとき。
 - この節に書いた、エミュレータで確かめた事実は、どれも実機とほかの Android の版では確かめていません。
+
+## ログ
+
+`.claude/rules/architecture.md` の「ログ」の節の、確かめた事実とテストの書き方です。
+
+- square/logcat 0.4 のソースを読んで分かったこと:
+  - `AndroidLogcatLogger.installOnDebuggableApp` は、`ApplicationInfo.FLAG_DEBUGGABLE` が立っていないと、何もしません。debuggable でないビルドでも WARN 以上を出すので、`AatvApplication` は、`LogcatLogger.install()` をして、`AndroidLogcatLogger(minPriority)` を `LogcatLogger.loggers` に足します。最小のレベルと debuggable の判定は、`log/LogSetup.kt` にあります。
+  - `AndroidLogcatLogger` の `isLoggable` は、`minPriority` 以上のレベルで true を返します。
+  - `logcat` は、install していないときと、出すレベルの出力先がないときは、文を作るラムダを呼びません。そのため、install しない単体テストでは、`android.util.Log` は呼ばれません。
+  - タグを指定しないと、`this` のクラス名 (パッケージと、`$` から後ろを除いたもの) になります。
+- タグの確かめた事実: logcat 0.4、kotlinx.coroutines 1.11.0 の JVM の単体テストで、`OkHttpSource` のコルーチンのブロックの中に一時的に呼び出しを足して 1 回ずつ動かすと、タグは、`async` の中では `DeferredCoroutine`、`coroutineScope` の中では `ScopeCoroutine`、`withContext` の中では `DispatchedCoroutine` でした。`OkHttpSource` の private の関数から呼ぶと、`OkHttpSource` でした。
+- Android 17 のエミュレータの使い捨てのアプリで、`OkHttpSource` のログを、次の場面ごとに 1 回ずつ見ました。
+  - debuggable でないビルド (R8 なし): 3 回の取得が成功した場面では、ログは出ませんでした。404 では、ステータスと時間の WARN だけが出ました。名前解決の失敗 (`UnknownHostException`) では、例外の型の名前、スタックトレース、原因の型 (`GaiException`) を書いた WARN だけが出て、URL、ホスト名、例外のメッセージは出ませんでした。
+  - debuggable なビルド: 成功は DEBUG に出ました。404 と名前解決の失敗では、WARN と、URL を書いた DEBUG が出ました。
+  - `Range` を付けた取得、取り消し、URL を読めないときの端末でのログと、R8 を有効にしたビルドは、確かめていません。
+- テストの書き方: `app/src/test/kotlin/` の `log/FakeLogcatLogger` を `LogcatLogger.loggers` に足し、`LogcatLogger.install()` をします。出力先の最小のレベルは、`FakeLogcatLogger` のコンストラクタで渡せます。install と `loggers` はプロセス全体の状態なので、`@After` で `uninstall()` をして、`loggers` を元に戻します。例は `OkHttpSourceLogTest` です。
 
 ## DI
 

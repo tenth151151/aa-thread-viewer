@@ -10,7 +10,7 @@ class AndroidUnknownErrorLog(
         operation: String,
         error: Throwable,
     ) {
-        Log.e(TAG, "「$operation」で不明な問題が発生しました。", loggedThrowable(error, debuggable))
+        Log.e(TAG, "「$operation」で不明な問題が発生しました。", loggedThrowable(error, includeMessage = debuggable))
     }
 
     private companion object {

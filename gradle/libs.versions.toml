@@ -22,6 +22,7 @@ kotlinxSerialization = "1.13.0"
 okhttp = "5.5.1"
 coreKtx = "1.20.0"
 junit = "4.13.2"
+logcat = "0.4"
 commonsText = "1.15.0"
 spotless = "8.12.0"
 ktlint = "1.8.0"
@@ -65,6 +66,7 @@ androidx-sqlite-bundled-jvm = { group = "androidx.sqlite", name = "sqlite-bundle
 okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
 # 単体テスト (JVM) で使う。
 mockwebserver3 = { group = "com.squareup.okhttp3", name = "mockwebserver3", version.ref = "okhttp" }
+logcat = { group = "com.squareup.logcat", name = "logcat", version.ref = "logcat" }
 
 # ビルド用の constraints 専用。アプリの依存関係としては使わない。
 # プラグインと lint と、KSP と Hilt の注釈プロセッサと名前が kspClasspath で終わるクラスパスの推移的な依存関係を、脆弱性の修正版以上に引き上げるために、root と app の build.gradle.kts の constraints が参照する。
