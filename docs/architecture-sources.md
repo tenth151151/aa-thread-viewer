@@ -38,6 +38,11 @@ Android の設計の決まり (`.claude/rules/architecture.md` と `.claude/rule
 - lint の設定 (`lint.xml`): https://developer.android.com/studio/write/lint
 - OkHttp 5.5.1 の `OkHttpClient` (共有): https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/OkHttpClient.kt
 - Material の Snackbar (material-components-android の docs): https://github.com/material-components/material-components-android/blob/master/docs/components/Snackbar.md
+- Kotlin の例外 (`check()` の失敗はコードの誤りを示すこと): https://kotlinlang.org/docs/exceptions.html
+- Kotlin のコルーチンの例外 (`CoroutineExceptionHandler` では回復できないこと): https://kotlinlang.org/docs/exception-handling.html
+- Android の Flow (`catch` と、外部のライブラリの producer の例外): https://developer.android.com/kotlin/flow
+- architecture-samples の `TasksViewModel` (一覧の Flow の例外の扱い): https://github.com/android/architecture-samples/blob/main/app/src/main/java/com/example/android/architecture/blueprints/todoapp/tasks/TasksViewModel.kt
+- Now in Android の `SyncUtilities.kt` (`suspendRunCatching`): https://github.com/android/nowinandroid/blob/main/core/data/src/main/kotlin/com/google/samples/apps/nowinandroid/core/data/SyncUtilities.kt
 
 Material Design の資料は、m3.material.io を web-fetch で読もうとすると、本文が取れずタイトルだけでした (3 回試しました)。material-components-android の `docs/components/` の Snackbar のページ (Markdown) は、本文が読めました。
 

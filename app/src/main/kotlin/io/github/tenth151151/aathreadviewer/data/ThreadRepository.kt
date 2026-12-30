@@ -3,7 +3,7 @@ package io.github.tenth151151.aathreadviewer.data
 /**
  * スレッドの dat を読む Repository。
  * 読めなかったときは、[ThreadLoadException] を持つ失敗の [Result] を返す。
- * 取り消し ([kotlinx.coroutines.CancellationException]) と、呼び出し側の誤りを示す [IllegalArgumentException] は、捕まえずに投げる。
+ * これ以外の例外 (取り消しの [kotlinx.coroutines.CancellationException] と、呼び出し側の誤りを示す [IllegalArgumentException] を含む) は、捕まえずに投げる。
  */
 interface ThreadRepository {
     /** [uri] の dat を読んでスレッドにする。読めないときは失敗の [Result] を返す。 */

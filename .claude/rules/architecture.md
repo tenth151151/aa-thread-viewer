@@ -103,6 +103,20 @@ UI 層とデータ層の 2 層で作ります。
 - 例外は、Room の DAO を使う `RoomBoardStore` だけです。ほかのクラスには広げません。Room の DAO は、データベースの `setQueryCoroutineContext` に渡したディスパッチャーで動くので (`DatabaseModule`)、DAO を使う `RoomBoardStore` は自分で切り替えません。Room の DAO が main-safe だと明記した公式の文は、見つかっていません。この `setQueryCoroutineContext` の配線を確かめる JVM のテストも、今はありません。
 - JVM でテストするクラスは、渡したディスパッチャーで処理が動くことを、テストで確かめます。書き方は、`/tdd` スキルの「ディスパッチャーを受け取るクラスのテスト」の節にあります。
 
+### 例外の扱い
+
+想定した失敗だけを捕まえ、ほかの例外は捕まえずに、アプリを落とします。
+
+- 捕まえるのは、外から来る失敗 (通信、ファイル、データベース、外から来るデータの解析) として決めた、具体的な型だけです。捕まえたら、失敗の結果や UI state にして画面に出すか、知らせなくてよいと決めたことを、KDoc かコメントに書きます。
+- Repository の interface の KDoc には、失敗を何で返すか (結果の型など) と、それ以外の例外は捕まえずに投げることを書きます (interface 全体に 1 文でかまいません)。例外の型の名前まで書くのは、呼び出し側が型を見て扱うとき (約束の例外で終える形の `observeBoards()` など) と、引数の誤りで投げるとき (`ThreadRepository` の `IllegalArgumentException`) です。結果の型で返すときは、もとの例外の型を書かなくてかまいません。捕まえるのは、基本は Repository です。Flow を約束の例外で終える形にしたとき (`BoardRepository.observeBoards()`) は、集める ViewModel が、約束の型だけを捕まえ、ほかは投げ直します。
+- それ以外の例外 (コードの誤り、呼び出し側の誤りを示す `IllegalArgumentException` など) は、どの層でも捕まえず、アプリが落ちるままにします。誤りを隠さず、早く気づくためです。このアプリには、起きた例外を集める仕組みがありません。
+- アプリが保存した板の URL を `BoardUrl.parse` で読めないときは、アプリの側の誤りとして、`IllegalArgumentException` を投げて落とします (`DefaultThreadRepository` と `DefaultThreadListRepository`)。例外は、板をデータごと消すとき (`DefaultBoardRepository.deleteBoard`) で、`DeleteBoardResult.Failed` を返します。壊れた板を消す操作まで落とさないためです。
+- 広く捕まえてよい相手は、ほかのアプリが実装するもの (`ContentProvider` と、それが返すストリーム) だけです。投げる型を決められないためです。データ源で、その相手への呼び出しだけを囲み、`IOException` などの約束の型に直すか、失敗にしないと決めた値にします (`ContentResolverDatSource`、`LimitedInputStream`)。ライブラリ (OkHttp、Room など) は当たらず、決めた型だけを捕まえます。ただし、`LimitedInputStream` は OkHttp の本文にも使うので、通信の本文の読み込みでも広く捕まえて `IOException` に直します。この例外は、ほかに広げません。
+- コルーチンの取り消し (`CancellationException`) は、失敗として扱いません。取り消しの例外が通りうる所を広く捕まえるときは、先に投げ直します。`runCatching` は `CancellationException` も捕まえるので、そこでは使いません。`CancellationException` は `IllegalStateException` の子なので、`IllegalStateException` を捕まえるときも同じです。`withTimeout` の時間切れの例外 (`TimeoutCancellationException`) は `CancellationException` の子なので、取り消しと同じに投げ直すと、失敗として知らされません。時間切れを失敗として扱うときは、`withTimeout` を呼んだ所で、失敗の結果に直します (`withTimeoutOrNull` を使うなど)。
+- `CoroutineExceptionHandler` や既定の例外ハンドラで、アプリを落とさずに続ける形は作りません。
+- データベースを開く段階の失敗のうち、`SQLiteException` にならないもの (`IllegalStateException` など) も、今は捕まえずに落とします。アプリを外に出す前に、見せ方を見直します。
+- 根拠と確かめた事実は、`.claude/rules/architecture-details.md` の「例外の扱い」の節にあります。
+
 ## DI
 
 Hilt を使い、コンストラクタ注入を守ります。

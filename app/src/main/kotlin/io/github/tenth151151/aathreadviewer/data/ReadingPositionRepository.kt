@@ -2,7 +2,10 @@ package io.github.tenth151151.aathreadviewer.data
 
 import kotlinx.coroutines.flow.Flow
 
-/** 板のスレッドごとの記録 (最後に見ていた位置、読んだところ、dat のレス数) を扱う Repository。 */
+/**
+ * 板のスレッドごとの記録 (最後に見ていた位置、読んだところ、dat のレス数) を扱う Repository。
+ * 各関数に書いた失敗のほかの例外は、捕まえない。[load] と [observeByBoard] では呼び出し側に投げる。[save] は呼び出し側に投げず、例外は `@ApplicationScope` のコルーチンの中で出る。
+ */
 interface ReadingPositionRepository {
     /**
      * 板 [boardUrl] (`Board.url`) のスレッド [threadKey] の記録を返す。
