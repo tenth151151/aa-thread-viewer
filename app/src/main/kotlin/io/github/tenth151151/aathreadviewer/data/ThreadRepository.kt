@@ -1,5 +1,7 @@
 package io.github.tenth151151.aathreadviewer.data
 
+import io.github.tenth151151.aathreadviewer.data.source.network.HttpSource
+
 /**
  * スレッドの dat を読む Repository。
  * 読めなかったときは、[ThreadLoadException] を持つ失敗の [Result] を返す。

@@ -200,10 +200,13 @@ Hilt と Room の版を上げたり、足したりするときの注意は、`.c
 
 ## パッケージ
 
-機能ごとに分け、共通の `data/` を置きます (architecture-samples と同じ形)。`:app` の 1 モジュールのまま、パッケージで分けます。
+機能ごとに分け、共通の `data/` を置きます (`data/` の中の分け方も含めて、architecture-samples に近い形)。`:app` の 1 モジュールのまま、パッケージで分けます。
 
 - 機能のパッケージに、Screen、ViewModel、UiState と、画面のキー (`BoardListKey` など。Navigation 3 の `NavKey`) をまとめます。
-- Repository とデータ源は、`data/` に置きます。掲示板のファイル (dat、`SETTING.TXT`、`subject.txt`) を取得したり保存したりするデータ源と Repository も `data/` に置き、`dat/` の解析を使います。
+- Repository (interface と実装) と、Repository が画面に渡す型は、`data/` に置きます。Repository が使う型のうち、特定のデータ源のものではない型 (`BoardUrl`、`FileTooLargeException`) も、`data/` に置きます。
+- データ源は、`data/source/` の下に、相手ごとに分けて置きます。データベースは `database/`、端末のファイルは `file/`、通信は `network/` です。複数のデータ源で使うもの (`LimitedInputStream`) は、`data/source/` に置きます。
+- UI 層 (機能のパッケージ、ルートのパッケージ、`ui/`) は、`data/source/` を import しません (テストを除きます)。データ源を直接使っていないことを、import から見分けられるようにするためです。
+- `BoardDatabase` のパッケージか名前を変えるときは、`app/schemas/` のディレクトリも、同じ名前に移します (書き出し先がクラスの完全な名前で決まるためです)。
 - `dat/` には、掲示板のファイル (dat、`SETTING.TXT`、`subject.txt`) の解析 (`Reader` から読んで `Post` などを作る、取得や保存をしないコード) だけを置きます。
 - 想定していない例外をログに残す interface と実装と、それを受ける関数、`logcat` の初期化の判定 (`LogSetup.kt`)、ログに渡す例外を作る関数 (`loggedThrowable`) は、`log/` に置きます。
 - `dat/` と `ui/theme/` は、共通として今の場所に置きます。
@@ -218,6 +221,7 @@ Fake を使います。
 
 - Fake に差し替えられるよう、ViewModel は Repository の interface に依存します。
 - `FakeXxxRepository` を、テスト用のソースセット (`app/src/test/kotlin/`) に置き、ViewModel のコンストラクタに渡します。Fake の名前は、Repository の interface の名前の前に `Fake` を付けます (`ThreadRepository` なら `FakeThreadRepository`)。
+- Fake とテストは、対象と同じパッケージに置きます。
 - Repository のテストでは、データ源の Fake を、Repository のコンストラクタに渡します。名前は同じく interface の名前の前に `Fake` を付けます (`FakeDatSource`、`FakeHttpSource`、`FakeBoardStore`、`FakeBoardFileStore`、`FakeReadingPositionStore`)。
 - データ源の実装は、Fake ではなく、本物に近い相手で確かめます。
   - `OkHttpSource`、`FileBoardFileStore`、`BoardDao` と `RoomBoardStore` と `RoomReadingPositionStore` の確かめ方は、`.claude/rules/architecture-details.md` の「テスト」の節にあります。
