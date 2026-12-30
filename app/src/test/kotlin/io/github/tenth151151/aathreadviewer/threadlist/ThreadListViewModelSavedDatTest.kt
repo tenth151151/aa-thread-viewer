@@ -3,9 +3,9 @@ package io.github.tenth151151.aathreadviewer.threadlist
 import io.github.tenth151151.aathreadviewer.dat.SubjectEntry
 import io.github.tenth151151.aathreadviewer.data.BoardType
 import io.github.tenth151151.aathreadviewer.data.DefaultThreadListRepository
-import io.github.tenth151151.aathreadviewer.data.FakeHttpSource
 import io.github.tenth151151.aathreadviewer.data.FakeReadingPositionRepository
-import io.github.tenth151151.aathreadviewer.data.FileBoardFileStore
+import io.github.tenth151151.aathreadviewer.data.source.file.FileBoardFileStore
+import io.github.tenth151151.aathreadviewer.data.source.network.FakeHttpSource
 import io.github.tenth151151.aathreadviewer.log.FakeUnknownErrorLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi

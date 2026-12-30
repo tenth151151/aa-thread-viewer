@@ -8,9 +8,9 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
-import io.github.tenth151151.aathreadviewer.data.BoardDao
-import io.github.tenth151151.aathreadviewer.data.BoardDatabase
-import io.github.tenth151151.aathreadviewer.data.ReadingPositionDao
+import io.github.tenth151151.aathreadviewer.data.source.database.BoardDao
+import io.github.tenth151151.aathreadviewer.data.source.database.BoardDatabase
+import io.github.tenth151151.aathreadviewer.data.source.database.ReadingPositionDao
 import kotlinx.coroutines.CoroutineDispatcher
 import javax.inject.Singleton
 

@@ -1,6 +1,7 @@
 package io.github.tenth151151.aathreadviewer.data
 
 import androidx.sqlite.SQLiteException
+import io.github.tenth151151.aathreadviewer.data.source.database.ReadingPositionStore
 import io.github.tenth151151.aathreadviewer.di.ApplicationScope
 import io.github.tenth151151.aathreadviewer.log.UnknownErrorLog
 import io.github.tenth151151.aathreadviewer.log.recoverUnknownError

@@ -44,6 +44,7 @@ Android の設計の決まり (`.claude/rules/architecture.md` と `.claude/rule
 - Kotlin のコルーチンの例外 (`CoroutineExceptionHandler` では回復できないこと): https://kotlinlang.org/docs/exception-handling.html
 - Android の Flow (`catch` と、外部のライブラリの producer の例外): https://developer.android.com/kotlin/flow
 - architecture-samples の `TasksViewModel` (一覧の Flow の例外の扱いと、`refresh()` が更新中の 2 回目の更新を断っていないこと): https://github.com/android/architecture-samples/blob/main/app/src/main/java/com/example/android/architecture/blueprints/todoapp/tasks/TasksViewModel.kt
+- architecture-samples の `data` のパッケージ (Repository と外に見せる型を `data/` に、データ源を `data/source/local` と `data/source/network` に置く分け方): https://github.com/android/architecture-samples/tree/main/app/src/main/java/com/example/android/architecture/blueprints/todoapp/data
 - Now in Android の `SyncUtilities.kt` (`suspendRunCatching`): https://github.com/android/nowinandroid/blob/main/core/data/src/main/kotlin/com/google/samples/apps/nowinandroid/core/data/SyncUtilities.kt
 - ログに機密の情報を出すことのリスク (debug でないビルドでは logcat への出力を無害化すること): https://developer.android.com/privacy-and-security/risks/log-info-disclosure
 - `android.util.Log` のリファレンス: https://developer.android.com/reference/android/util/Log
