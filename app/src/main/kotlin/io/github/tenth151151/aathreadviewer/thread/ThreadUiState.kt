@@ -36,6 +36,18 @@ sealed interface UpdateNotice {
 }
 
 sealed interface ThreadUiState {
+    /**
+     * この状態で更新を受けるか。最初の読み込みの途中と、更新の途中は受けない。[ThreadViewModel.update] と画面のメニューが使う。
+     * 端末の dat を更新しないことは含まない ([ThreadViewModel.canUpdate])。
+     */
+    val isReadyForUpdate: Boolean
+        get() =
+            when (this) {
+                Loading -> false
+                is Success -> !isUpdating
+                is Error -> !isUpdating
+            }
+
     data object Loading : ThreadUiState
 
     data class Success(

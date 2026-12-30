@@ -355,6 +355,56 @@ class BoardListViewModelTest {
         }
 
     @Test
+    fun `一覧を読めていて、その板がないときは、名前を変えるダイアログも消すダイアログも開かず、保存もしない`() =
+        runViewModelTest {
+            val repository = FakeBoardRepository()
+            val savedStateHandle = SavedStateHandle()
+            val viewModel = BoardListViewModel(repository, savedStateHandle, FakeUnknownErrorLog())
+            repository.emitBoards(listOf(Board("https://example.com/b/", "B", BoardType.ZeroChannelPlus)))
+            advanceUntilIdle()
+
+            viewModel.openRenameDialog(url, "A")
+            assertEquals(null, viewModel.uiState.value.renameDialog)
+            assertEquals(emptySet<String>(), savedStateHandle.keys())
+
+            viewModel.openDeleteDialog(url, "A")
+            assertEquals(null, viewModel.uiState.value.deleteDialog)
+            assertEquals(emptySet<String>(), savedStateHandle.keys())
+        }
+
+    @Test
+    fun `一覧を読めていて、その板があるときは、名前を変えるダイアログも消すダイアログも開く`() =
+        runViewModelTest {
+            val repository = FakeBoardRepository()
+            val viewModel = BoardListViewModel(repository, SavedStateHandle(), FakeUnknownErrorLog())
+            repository.emitBoards(listOf(Board(url, "A", BoardType.ZeroChannelPlus)))
+            advanceUntilIdle()
+
+            viewModel.openRenameDialog(url, "A")
+            assertEquals(RenameBoardDialogState(url, "A"), viewModel.uiState.value.renameDialog)
+
+            viewModel.closeRenameDialog()
+            viewModel.openDeleteDialog(url, "A")
+            assertEquals(DeleteBoardDialogState(url, "A"), viewModel.uiState.value.deleteDialog)
+        }
+
+    @Test
+    fun `一覧を読めなかったときは、名前を変えるダイアログも消すダイアログも開く`() =
+        runViewModelTest {
+            val repository = FakeBoardRepository()
+            val viewModel = BoardListViewModel(repository, SavedStateHandle(), FakeUnknownErrorLog())
+            repository.failBoards(IOException("読めない"))
+            advanceUntilIdle()
+
+            viewModel.openRenameDialog(url, "A")
+            assertEquals(RenameBoardDialogState(url, "A"), viewModel.uiState.value.renameDialog)
+
+            viewModel.closeRenameDialog()
+            viewModel.openDeleteDialog(url, "A")
+            assertEquals(DeleteBoardDialogState(url, "A"), viewModel.uiState.value.deleteDialog)
+        }
+
+    @Test
     fun `名前を変えるダイアログを開くと、種類と板を保存し、閉じると保存を消す`() =
         runViewModelTest {
             val savedStateHandle = SavedStateHandle()

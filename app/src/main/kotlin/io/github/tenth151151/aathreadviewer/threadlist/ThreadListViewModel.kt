@@ -164,27 +164,26 @@ class ThreadListViewModel
          * 取り直しの途中であることは、コルーチンを始める前に中の状態へ反映する。続けて呼ばれたときに、2 回目を断るため。
          */
         fun refresh() {
+            val current = _uiState.value
+            if (!current.isReadyForRefresh) return
             val next =
-                when (val current = _uiState.value) {
+                when (current) {
+                    // 読み込みの途中は、上で断っている。
                     ThreadListUiState.Loading -> {
                         return
                     }
 
                     is ThreadListUiState.Loaded -> {
-                        if (current.isRefreshing) {
-                            return
-                        } else {
-                            current.copy(
-                                isRefreshing = true,
-                                refreshFailure = null,
-                                loadFailure = null,
-                                saveFailed = false,
-                            )
-                        }
+                        current.copy(
+                            isRefreshing = true,
+                            refreshFailure = null,
+                            loadFailure = null,
+                            saveFailed = false,
+                        )
                     }
 
                     is ThreadListUiState.LoadFailed -> {
-                        if (current.isRefreshing) return else current.copy(isRefreshing = true)
+                        current.copy(isRefreshing = true)
                     }
                 }
             _uiState.value = next

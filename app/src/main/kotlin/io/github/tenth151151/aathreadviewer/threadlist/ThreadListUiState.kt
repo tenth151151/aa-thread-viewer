@@ -5,6 +5,15 @@ import io.github.tenth151151.aathreadviewer.data.ReadingPosition
 import io.github.tenth151151.aathreadviewer.data.ThreadListFailure
 
 sealed interface ThreadListUiState {
+    /** [ThreadListViewModel.refresh] がこの状態で取り直しを受けるか。最初の読み込みの途中と、取り直しの途中は受けない。画面のメニューもこれを使う。 */
+    val isReadyForRefresh: Boolean
+        get() =
+            when (this) {
+                Loading -> false
+                is Loaded -> !isRefreshing
+                is LoadFailed -> !isRefreshing
+            }
+
     data object Loading : ThreadListUiState
 
     data class Loaded(
