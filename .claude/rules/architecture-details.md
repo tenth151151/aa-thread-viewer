@@ -5,7 +5,7 @@ paths:
 
 # アーキテクチャの詳細
 
-`.claude/rules/architecture.md` の決まりのうち、画面ごとの詳細、確かめた事実、資料から分かったことを置くファイルです。見出しは、`architecture.md` の節に対応します。アプリのコードを追加、変更、レビューするときは、`architecture.md` とあわせて読みます。
+`.claude/rules/architecture.md` の決まりのうち、画面ごとの詳細、確かめた事実、資料から分かったことを置くファイルです。これから足す確かめた記録と資料の引用は、`docs/verification/` に置きます。見出しは、`architecture.md` の節に対応します。アプリのコードを追加、変更、レビューするときは、`architecture.md` とあわせて読みます。
 
 ## 画面の設計
 
