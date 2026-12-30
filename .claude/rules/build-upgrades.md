@@ -13,7 +13,7 @@ paths:
 
 # 版を上げるときの注意
 
-Hilt、KSP、androidx.hilt、Room、Navigation 3、kotlinx-serialization、Lifecycle の版を上げたり、足したりするときの注意と、確かめた事実を置くファイルです。設計の方針は `architecture.md` にあります。
+Hilt、KSP、androidx.hilt、Room、Navigation 3、kotlinx-serialization、Lifecycle の版を上げたり、足したりするときの注意と、確かめた事実を置くファイルです。これから足す確かめた記録と資料の引用は、`docs/verification/` に置きます。設計の方針は `architecture.md` にあります。
 
 ## Hilt の注意
 
