@@ -1,6 +1,7 @@
 package io.github.tenth151151.aathreadviewer.data
 
 import androidx.sqlite.SQLiteException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
@@ -14,6 +15,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
 import java.nio.charset.Charset
@@ -216,37 +218,59 @@ class DefaultBoardRepositoryTest {
             assertEquals(AddBoardResult.SaveFailed, result)
         }
 
+    /** 一覧を読むと [error] で終わる板の保存。 */
+    private fun unreadableStore(error: Throwable): BoardStore =
+        object : BoardStore {
+            override fun observeAll(): Flow<List<Board>> = flow { throw error }
+
+            override suspend fun insert(board: Board): Boolean = true
+
+            override suspend fun rename(
+                url: String,
+                displayName: String,
+            ) = Unit
+
+            override suspend fun delete(
+                url: String,
+                deleteReadingPositions: Boolean,
+            ) = Unit
+        }
+
+    private fun TestScope.repositoryWithUnreadableStore(error: Throwable) =
+        DefaultBoardRepository(
+            httpSource,
+            unreadableStore(error),
+            boardFileStore,
+            BoardType.ZeroChannelPlus,
+            StandardTestDispatcher(testScheduler),
+        )
+
     @Test
     fun `一覧を読めなかったときは、取りに行かず、保存できなかったという結果を返す`() =
         runTest {
-            val failing =
-                object : BoardStore {
-                    override fun observeAll(): Flow<List<Board>> = flow { throw SQLiteException("disk I/O error") }
-
-                    override suspend fun insert(board: Board): Boolean = true
-
-                    override suspend fun rename(
-                        url: String,
-                        displayName: String,
-                    ) = Unit
-
-                    override suspend fun delete(
-                        url: String,
-                        deleteReadingPositions: Boolean,
-                    ) = Unit
-                }
-            val repository =
-                DefaultBoardRepository(
-                    httpSource,
-                    failing,
-                    boardFileStore,
-                    BoardType.ZeroChannelPlus,
-                    StandardTestDispatcher(testScheduler),
-                )
-
-            val result = repository.addBoard("https://example.com/test/")
+            val result = repositoryWithUnreadableStore(SQLiteException("disk I/O error")).addBoard("https://example.com/test/")
 
             assertEquals(AddBoardResult.SaveFailed, result)
+            assertEquals(emptyList<String>(), httpSource.requestedUrls)
+        }
+
+    @Test
+    fun `一覧をIOExceptionで読めなかったときは、取りに行かず、保存できなかったという結果を返す`() =
+        runTest {
+            val result = repositoryWithUnreadableStore(IOException("read failed")).addBoard("https://example.com/test/")
+
+            assertEquals(AddBoardResult.SaveFailed, result)
+            assertEquals(emptyList<String>(), httpSource.requestedUrls)
+        }
+
+    @Test
+    fun `一覧を読んでいるときの取り消しは、失敗の結果にせず、そのまま投げる`() =
+        runTest {
+            val repository = repositoryWithUnreadableStore(CancellationException("cancelled"))
+
+            val thrown = runCatching { repository.addBoard("https://example.com/test/") }.exceptionOrNull()
+
+            assertTrue(thrown is CancellationException)
             assertEquals(emptyList<String>(), httpSource.requestedUrls)
         }
 

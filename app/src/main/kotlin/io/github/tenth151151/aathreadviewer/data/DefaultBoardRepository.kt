@@ -39,10 +39,13 @@ class DefaultBoardRepository
                     is BoardUrlResult.Valid -> parsed.board
                 }
             // データベースの失敗 (ディスクの空きがないときなど) は、足せなかった理由として、保存できなかったにまとめる。
+            // 一覧を読む所は、`observeBoards()` の約束と同じく、`IOException` と `SQLiteException` を読めなかったものとして扱う。
             val alreadyAdded =
                 try {
                     boardStore.observeAll().first().any { it.url == board.value }
                 } catch (_: SQLiteException) {
+                    return AddBoardResult.SaveFailed
+                } catch (_: IOException) {
                     return AddBoardResult.SaveFailed
                 }
             if (alreadyAdded) return AddBoardResult.AlreadyAdded
