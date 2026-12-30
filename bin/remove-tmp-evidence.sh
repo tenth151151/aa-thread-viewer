@@ -23,8 +23,9 @@
 # 終了コード:
 #   0  消した。空でない親に着いて、そこで止まったときを含む。
 #   1  引数が違う、確かめに当たった、消せなかった、またはコマンドが失敗した。
-#      git のコマンド (rev-parse と、ブランチの一覧を取る for-each-ref) と gh が失敗したとき、
+#      git のコマンド (rev-parse と、ブランチの一覧を取る for-each-ref) と gh pr view が失敗したとき、
 #      または rev-parse の結果が空のときも、理由を標準エラー出力に出して、何も消さずに止まる。
+#      gh issue view の失敗は、その番号を「状態の分からない番号」として、下の確かめで止まる。
 #      対象の確かめ (下の「消す前の確かめ」) に当たったときは、何も消さない。
 #      対象を消したあとの、空の親の確かめに当たったときと、空の親を消せなかったときは、
 #      対象と、そこまでに消した空の親は、もう消してある。そのときも終了コードは 1 で、
@@ -55,6 +56,14 @@
 #     控えを消すと、エミュレータの設定の元の値が分からなくなるため。/post-merge-cleanup の
 #     手順 2 の確かめを飛ばして呼ばれたときも、止めるため。当たった控えは、すべてのパスを出し、
 #     中身は出さない。控えを探す find が失敗したときも、何も消さずに止まる。
+#   - 対象が、どのブランチの証拠でもないとき (対象の相対パスも、その上の階層も、上のブランチ名の
+#     どれとも完全に一致しないとき) は、開いている Issue と、状態の分からない番号の証拠でないこと。
+#     番号は、対象のパスの各段の名前と、下の全階層の名前から読み取る (読み取り方と状態の
+#     分け方は list-tmp-evidence.sh と同じ)。当たったときは、当たった番号と相対パスを
+#     すべて出し、何も消さない。終わっていない作業の証拠を消さないため。
+#     ブランチの証拠は、Issue が開いていても消せる。ただし、ここでは main はブランチに数えない。
+#     main はいつもローカルのブランチにあり、.tmp/main の下の番号の証拠を確かめられなくなるため。
+#     origin/HEAD を表す HEAD という名前も、ブランチに数えない。
 #
 # 消し方:
 #   実体のディレクトリを、中身ごと rm -r で消す。-f とワイルドカードは使わない。
@@ -154,6 +163,65 @@ if [ -n "$unrestored" ]; then
   echo "戻した印のない控えがあるので、何も消しません。" >&2
   printf '%s' "$unrestored" >&2
   exit 1
+fi
+
+# どのブランチの証拠でもないときは、開いている Issue か状態の分からない番号の証拠でないかを調べる。
+# 変数 name のディレクトリ名から Issue の番号を読み取り、変数 number に入れる関数。番号がなければ空にする。
+read_number() {
+  number=""
+  if [[ "$name" =~ ^([0-9]+)- ]]; then number="${BASH_REMATCH[1]}"
+  elif [[ "$name" =~ ^issue-([0-9]+)$ ]]; then number="${BASH_REMATCH[1]}"; fi
+}
+# 変数 number の Issue の状態を、変数 state (open、closed、unknown) に入れる関数。
+# 問い合わせた結果は state_cache に残すので、$( ) の中では呼ばない。
+# gh は、呼び出し元のループの標準入力を読まないようにする。
+state_cache=" "
+issue_state() {
+  case "$state_cache" in
+    *" $number:open "*) state=open; return ;;
+    *" $number:closed "*) state=closed; return ;;
+    *" $number:unknown "*) state=unknown; return ;;
+  esac
+  local raw
+  raw="$(gh issue view "$number" --json state -q .state < /dev/null)" || raw=""
+  case "$raw" in
+    OPEN) state=open ;;
+    CLOSED | MERGED) state=closed ;;
+    *) state=unknown ;;
+  esac
+  state_cache="$state_cache$number:$state "
+}
+target_rel="${target#"$base/"}"
+# 対象自身と上の階層のパスを paths に集めながら、ブランチ名と完全に一致するものを探す。
+p="$target_rel"; paths=""; branch_hit=""
+while :; do
+  paths="$p"$'\n'"$paths"
+  # origin/HEAD はブランチではないので、HEAD という名前は一致とみなさない。
+  # main はいつもあるので、一致とみなすと .tmp/main の下の番号を確かめられない。
+  if [ "$p" != HEAD ] && [ "$p" != main ] && printf '%s\n' "$all_branches" | grep -Fxq -- "$p"; then branch_hit=1; fi
+  case "$p" in */*) p="${p%/*}" ;; *) break ;; esac
+done
+if [ -z "$branch_hit" ]; then
+  while IFS= read -r s; do
+    [ -n "$s" ] || continue
+    paths="$paths${s#"$base/"}"$'\n'
+  done <<<"$subdirs"
+  blocking=""
+  while IFS= read -r path; do
+    name="${path##*/}"
+    read_number
+    [ -n "$number" ] || continue
+    issue_state
+    case "$state" in
+      open) blocking="$blocking開いている Issue: #$number ($path)"$'\n' ;;
+      unknown) blocking="$blocking状態の分からない番号: #$number ($path)"$'\n' ;;
+    esac
+  done <<<"$paths"
+  if [ -n "$blocking" ]; then
+    echo "開いている Issue か、状態の分からない番号の証拠があるので、何も消しません。" >&2
+    printf '%s' "$blocking" >&2
+    exit 1
+  fi
 fi
 
 rm -r -- "$target" || { echo "消せませんでした: $target" >&2; exit 1; }
