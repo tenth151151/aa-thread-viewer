@@ -12,20 +12,20 @@ class LoggedThrowableTest {
     private val secret = "https://example.com/secret/"
 
     @Test
-    fun `debug ビルドでは、例外をそのまま渡す`() {
+    fun `メッセージを残すときは、例外をそのまま渡す`() {
         val error = IllegalStateException(secret)
 
-        assertSame(error, loggedThrowable(error, debuggable = true))
+        assertSame(error, loggedThrowable(error, includeMessage = true))
     }
 
     @Test
-    fun `release ビルドでは、原因と suppressed を含めて、型の名前とスタックトレースを残し、メッセージはどこにも出さない`() {
+    fun `メッセージを残さないときは、原因と suppressed を含めて、型の名前とスタックトレースを残し、メッセージはどこにも出さない`() {
         val cause = IOException("cause $secret")
         val suppressed = IllegalArgumentException("suppressed $secret")
         val error = IllegalStateException(secret, cause)
         error.addSuppressed(suppressed)
 
-        val logged = loggedThrowable(error, debuggable = false)
+        val logged = loggedThrowable(error, includeMessage = false)
         val text = logged.stackTraceToString()
 
         assertFalse(text, secret in text)
@@ -44,7 +44,7 @@ class LoggedThrowableTest {
         val second = IOException(secret, first)
         first.initCause(second)
 
-        val logged = loggedThrowable(first, debuggable = false)
+        val logged = loggedThrowable(first, includeMessage = false)
 
         assertNull(logged.cause?.cause)
         assertFalse(secret in logged.stackTraceToString())

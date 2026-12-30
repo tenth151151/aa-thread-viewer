@@ -28,6 +28,8 @@ bash bin/check-skill-arg-placeholders.sh  # スキルの本文に、引数つき
 echo "check-skill-arg-placeholders.sh の終了コード: $?"
 bash bin/check-section-refs.sh  # 見出しや項目を名前で指す参照が、切れていないこと。
 echo "check-section-refs.sh の終了コード: $?"
+bash bin/check-direct-logging.sh  # アプリのコードが、ログを直接出していないこと。
+echo "check-direct-logging.sh の終了コード: $?"
 git branch --show-current
 git log --oneline origin/main..HEAD        # 確認の対象。
 git diff --name-only origin/main...HEAD    # 変更されたファイル。
@@ -92,6 +94,8 @@ git diff --name-only origin/main...HEAD    # 変更されたファイル。
 - `bin/check-skill-arg-placeholders.sh` の終了コードの出力が 2 以上だったときは、検査そのものが失敗しており、結果が分かりません。問題なしとは扱わず、先に進まずユーザーに伝えます。
 - `bin/check-section-refs.sh` の終了コードの出力が 1 だった (切れた参照が見つかった) ときは、`/code-review` より先に直します。書き方の決まりは、`.claude/rules/writing-style.md` の「見出しと項目を指す書き方」の節にあります。自明な修正として扱うのは、書き方の決まり (「の節」「の項」「の見出し」) に合わせて、参照の後ろの語だけを直すものです。手順 4 は、`.claude/` 配下の指示のファイルの内容の変更を、文体のルールへの違反の修正を除いて「確認が必要」としており、後ろの語を決まりに合わせる直しは、この文体のルールへの違反の修正に当たるためです。指す見出しや項目を選び直すものと、見出しの名前を変えるものは、手順 4 の線引きの「確認が必要」として、ユーザーに聞いてから直します。直すときは手順 5 と同じ流れ (worker → reviewer → helper のコミット) で行い、コミットしたあとにスクリプトをもう一度実行して、0 で終わることを確かめてから手順 2 に進みます。
 - `bin/check-section-refs.sh` の終了コードの出力が 2 以上だったときは、検査そのものが失敗しており、結果が分かりません。問題なしとは扱わず、先に進まずユーザーに伝えます。
+- `bin/check-direct-logging.sh` の終了コードの出力が 1 だった (ログを直接出す書き方が見つかった) ときは、`/code-review` より先に直します。決まりは、`.claude/rules/architecture.md` の「ログ」の節にあります。`logcat { }` に書き換えるなどの、コードの挙動が変わる修正なので、手順 4 の線引きの「確認が必要」として、ユーザーに聞いてから直します。直すときは手順 5 と同じ流れ (worker → reviewer → helper のコミット) で行い、コミットしたあとにスクリプトをもう一度実行して、0 で終わることを確かめてから手順 2 に進みます。
+- `bin/check-direct-logging.sh` の終了コードの出力が 2 以上だったときは、検査そのものが失敗しており、結果が分かりません。問題なしとは扱わず、先に進まずユーザーに伝えます。
 - 次に、差分に、コンテナで動かせないファイルがあるかを判断します。コンテナでは、Windows PowerShell でスクリプトを実行できず、コンテナの作り直しもできないため、確かめずに PR を出すおそれがあるためです。
 
   ```bash
