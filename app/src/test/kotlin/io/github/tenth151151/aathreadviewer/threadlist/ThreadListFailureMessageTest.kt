@@ -25,4 +25,9 @@ class ThreadListFailureMessageTest {
     fun `空の応答だった原因には空だったときの文言を返す`() {
         assertEquals(R.string.thread_list_error_empty_response, failureMessage(ThreadListFailure.EmptyResponse))
     }
+
+    @Test
+    fun `不明な問題には不明な問題の文言を返す`() {
+        assertEquals(R.string.unknown_error, failureMessage(ThreadListFailure.Unknown))
+    }
 }

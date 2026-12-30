@@ -51,6 +51,8 @@ sealed interface ThreadUiState {
         val initialPosition: Int = 1,
         /** 前に区切り線を出すレス番号。線を出さないときは null。 */
         val unreadFrom: Int? = null,
+        /** 読んだ位置を、想定していない例外で読めなかったことの知らせ。出し終えるまで残る。 */
+        val unknownError: Boolean = false,
     ) : ThreadUiState
 
     /** [failure] は、読めなかった原因。 */

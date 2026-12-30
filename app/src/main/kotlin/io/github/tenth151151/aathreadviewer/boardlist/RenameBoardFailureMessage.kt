@@ -9,4 +9,5 @@ fun renameFailureMessage(failure: RenameBoardFailure): Int =
     when (failure) {
         RenameBoardFailure.EmptyName -> R.string.rename_board_error_empty_name
         RenameBoardFailure.SaveFailed -> R.string.rename_board_error_save_failed
+        RenameBoardFailure.Unknown -> R.string.unknown_error
     }

@@ -8,6 +8,7 @@ import io.github.tenth151151.aathreadviewer.data.BoardType
 import io.github.tenth151151.aathreadviewer.data.DeleteBoardResult
 import io.github.tenth151151.aathreadviewer.data.FakeBoardRepository
 import io.github.tenth151151.aathreadviewer.data.RenameBoardResult
+import io.github.tenth151151.aathreadviewer.log.FakeUnknownErrorLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -18,7 +19,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Test
 import java.io.IOException
@@ -43,7 +43,7 @@ class BoardListViewModelTest {
     fun `一覧が届くまでは読み込み中で、届いたら板の一覧になる`() =
         runViewModelTest {
             val repository = FakeBoardRepository()
-            val viewModel = BoardListViewModel(repository, SavedStateHandle())
+            val viewModel = BoardListViewModel(repository, SavedStateHandle(), FakeUnknownErrorLog())
 
             advanceUntilIdle()
             assertEquals(BoardListState.Loading, viewModel.uiState.value.boards)
@@ -61,7 +61,7 @@ class BoardListViewModelTest {
     @Test
     fun `足すダイアログは、開くと出て、閉じると消える`() =
         runViewModelTest {
-            val viewModel = BoardListViewModel(FakeBoardRepository(), SavedStateHandle())
+            val viewModel = BoardListViewModel(FakeBoardRepository(), SavedStateHandle(), FakeUnknownErrorLog())
             assertEquals(null, viewModel.uiState.value.addDialog)
 
             viewModel.openAddDialog()
@@ -75,7 +75,7 @@ class BoardListViewModelTest {
     fun `足している間は足している途中になり、足せたらダイアログが閉じる`() =
         runViewModelTest {
             val repository = FakeBoardRepository()
-            val viewModel = BoardListViewModel(repository, SavedStateHandle())
+            val viewModel = BoardListViewModel(repository, SavedStateHandle(), FakeUnknownErrorLog())
             viewModel.openAddDialog()
 
             viewModel.addBoard("https://example.com/a/")
@@ -92,7 +92,7 @@ class BoardListViewModelTest {
     fun `足すダイアログを開くと、開いたことを保存する`() =
         runViewModelTest {
             val savedStateHandle = SavedStateHandle()
-            val viewModel = BoardListViewModel(FakeBoardRepository(), savedStateHandle)
+            val viewModel = BoardListViewModel(FakeBoardRepository(), savedStateHandle, FakeUnknownErrorLog())
 
             viewModel.openAddDialog()
 
@@ -103,7 +103,7 @@ class BoardListViewModelTest {
     fun `足すダイアログを閉じると、閉じたことを保存する`() =
         runViewModelTest {
             val savedStateHandle = SavedStateHandle()
-            val viewModel = BoardListViewModel(FakeBoardRepository(), savedStateHandle)
+            val viewModel = BoardListViewModel(FakeBoardRepository(), savedStateHandle, FakeUnknownErrorLog())
             viewModel.openAddDialog()
 
             viewModel.closeAddDialog()
@@ -116,7 +116,7 @@ class BoardListViewModelTest {
         runViewModelTest {
             val repository = FakeBoardRepository()
             val savedStateHandle = SavedStateHandle()
-            val viewModel = BoardListViewModel(repository, savedStateHandle)
+            val viewModel = BoardListViewModel(repository, savedStateHandle, FakeUnknownErrorLog())
             viewModel.openAddDialog()
             viewModel.addBoard("https://example.com/a/")
 
@@ -131,7 +131,7 @@ class BoardListViewModelTest {
         runViewModelTest {
             val repository = FakeBoardRepository()
             val savedStateHandle = SavedStateHandle()
-            val viewModel = BoardListViewModel(repository, savedStateHandle)
+            val viewModel = BoardListViewModel(repository, savedStateHandle, FakeUnknownErrorLog())
             viewModel.openAddDialog()
             viewModel.addBoard("https://example.com/a/")
 
@@ -146,7 +146,7 @@ class BoardListViewModelTest {
         runViewModelTest {
             val savedStateHandle = SavedStateHandle(mapOf(BoardListViewModel.ADD_DIALOG_OPEN_KEY to true))
 
-            val viewModel = BoardListViewModel(FakeBoardRepository(), savedStateHandle)
+            val viewModel = BoardListViewModel(FakeBoardRepository(), savedStateHandle, FakeUnknownErrorLog())
 
             assertEquals(AddBoardDialogState(), viewModel.uiState.value.addDialog)
         }
@@ -156,7 +156,7 @@ class BoardListViewModelTest {
         runViewModelTest {
             val savedStateHandle = SavedStateHandle(mapOf(BoardListViewModel.ADD_DIALOG_OPEN_KEY to false))
 
-            val viewModel = BoardListViewModel(FakeBoardRepository(), savedStateHandle)
+            val viewModel = BoardListViewModel(FakeBoardRepository(), savedStateHandle, FakeUnknownErrorLog())
 
             assertEquals(null, viewModel.uiState.value.addDialog)
         }
@@ -173,7 +173,7 @@ class BoardListViewModelTest {
                 )
             for ((result, failure) in expected) {
                 val repository = FakeBoardRepository()
-                val viewModel = BoardListViewModel(repository, SavedStateHandle())
+                val viewModel = BoardListViewModel(repository, SavedStateHandle(), FakeUnknownErrorLog())
                 viewModel.openAddDialog()
                 viewModel.addBoard("http://example.com/a/")
 
@@ -188,7 +188,7 @@ class BoardListViewModelTest {
     fun `足している途中は、足す操作を重ねて受けない`() =
         runViewModelTest {
             val repository = FakeBoardRepository()
-            val viewModel = BoardListViewModel(repository, SavedStateHandle())
+            val viewModel = BoardListViewModel(repository, SavedStateHandle(), FakeUnknownErrorLog())
             viewModel.openAddDialog()
             viewModel.addBoard("https://example.com/a/")
             advanceUntilIdle()
@@ -204,7 +204,7 @@ class BoardListViewModelTest {
         runViewModelTest {
             val repository = FakeBoardRepository()
             val savedStateHandle = SavedStateHandle()
-            val viewModel = BoardListViewModel(repository, savedStateHandle)
+            val viewModel = BoardListViewModel(repository, savedStateHandle, FakeUnknownErrorLog())
             viewModel.openAddDialog()
             viewModel.addBoard("https://example.com/a/")
             advanceUntilIdle()
@@ -219,7 +219,7 @@ class BoardListViewModelTest {
     fun `ダイアログを開いていないときは、足す操作を受けない`() =
         runViewModelTest {
             val repository = FakeBoardRepository()
-            val viewModel = BoardListViewModel(repository, SavedStateHandle())
+            val viewModel = BoardListViewModel(repository, SavedStateHandle(), FakeUnknownErrorLog())
 
             viewModel.addBoard("https://example.com/a/")
             advanceUntilIdle()
@@ -233,7 +233,7 @@ class BoardListViewModelTest {
         runViewModelTest {
             val repository = FakeBoardRepository()
             val savedStateHandle = SavedStateHandle()
-            val viewModel = BoardListViewModel(repository, savedStateHandle)
+            val viewModel = BoardListViewModel(repository, savedStateHandle, FakeUnknownErrorLog())
             viewModel.openAddDialog()
             viewModel.addBoard("https://example.com/a/")
             advanceUntilIdle()
@@ -251,7 +251,7 @@ class BoardListViewModelTest {
     fun `理由を出しているときも、ダイアログを開く操作を受けない`() =
         runViewModelTest {
             val repository = FakeBoardRepository()
-            val viewModel = BoardListViewModel(repository, SavedStateHandle())
+            val viewModel = BoardListViewModel(repository, SavedStateHandle(), FakeUnknownErrorLog())
             viewModel.openAddDialog()
             viewModel.addBoard("http://example.com/a/")
             repository.addResult.complete(AddBoardResult.NotHttps)
@@ -266,50 +266,27 @@ class BoardListViewModelTest {
     fun `一覧の読み込みが IOException で終わったときは、一覧を読めなかった状態になる`() =
         runViewModelTest {
             val repository = FakeBoardRepository()
-            val viewModel = BoardListViewModel(repository, SavedStateHandle())
+            val viewModel = BoardListViewModel(repository, SavedStateHandle(), FakeUnknownErrorLog())
             advanceUntilIdle()
 
             repository.failBoards(IOException("読めない"))
             advanceUntilIdle()
 
-            assertEquals(BoardListState.LoadFailed, viewModel.uiState.value.boards)
+            assertEquals(BoardListState.LoadFailed(BoardListFailure.Unreadable), viewModel.uiState.value.boards)
         }
 
     @Test
     fun `一覧の読み込みが SQLiteException で終わったときは、一覧を読めなかった状態になる`() =
         runViewModelTest {
             val repository = FakeBoardRepository()
-            val viewModel = BoardListViewModel(repository, SavedStateHandle())
+            val viewModel = BoardListViewModel(repository, SavedStateHandle(), FakeUnknownErrorLog())
             advanceUntilIdle()
 
             repository.failBoards(SQLiteException("読めない"))
             advanceUntilIdle()
 
-            assertEquals(BoardListState.LoadFailed, viewModel.uiState.value.boards)
+            assertEquals(BoardListState.LoadFailed(BoardListFailure.Unreadable), viewModel.uiState.value.boards)
         }
-
-    @Test
-    fun `一覧の読み込みが IOException と SQLiteException 以外で終わったときは、一覧を読めなかった状態にせず、例外を捕まえない`() {
-        val repository = FakeBoardRepository()
-        var boardsAfterFailure: BoardListState? = null
-
-        // viewModelScope で捕まえない例外は、runTest が最後に投げ直す。
-        val thrown =
-            assertThrows(IllegalStateException::class.java) {
-                runViewModelTest {
-                    val viewModel = BoardListViewModel(repository, SavedStateHandle())
-                    advanceUntilIdle()
-
-                    repository.failBoards(IllegalStateException("想定外"))
-                    advanceUntilIdle()
-
-                    boardsAfterFailure = viewModel.uiState.value.boards
-                }
-            }
-
-        assertEquals("想定外", thrown.message)
-        assertEquals(BoardListState.Loading, boardsAfterFailure)
-    }
 
     private val url = "https://example.com/a/"
 
@@ -328,7 +305,7 @@ class BoardListViewModelTest {
     @Test
     fun `名前を変えるダイアログは、板を指して開くと出て、閉じると消える`() =
         runViewModelTest {
-            val viewModel = BoardListViewModel(FakeBoardRepository(), SavedStateHandle())
+            val viewModel = BoardListViewModel(FakeBoardRepository(), SavedStateHandle(), FakeUnknownErrorLog())
 
             viewModel.openRenameDialog(url, "A")
             assertEquals(RenameBoardDialogState(url, "A"), viewModel.uiState.value.renameDialog)
@@ -340,7 +317,7 @@ class BoardListViewModelTest {
     @Test
     fun `消すダイアログは、板を指して開くと出て、閉じると消える`() =
         runViewModelTest {
-            val viewModel = BoardListViewModel(FakeBoardRepository(), SavedStateHandle())
+            val viewModel = BoardListViewModel(FakeBoardRepository(), SavedStateHandle(), FakeUnknownErrorLog())
 
             viewModel.openDeleteDialog(url, "A")
             assertEquals(DeleteBoardDialogState(url, "A"), viewModel.uiState.value.deleteDialog)
@@ -352,7 +329,7 @@ class BoardListViewModelTest {
     @Test
     fun `ダイアログを1つ開いているときは、ほかのダイアログを開く操作を受けない`() =
         runViewModelTest {
-            val viewModel = BoardListViewModel(FakeBoardRepository(), SavedStateHandle())
+            val viewModel = BoardListViewModel(FakeBoardRepository(), SavedStateHandle(), FakeUnknownErrorLog())
             viewModel.openRenameDialog(url, "A")
 
             viewModel.openDeleteDialog(url, "A")
@@ -381,7 +358,7 @@ class BoardListViewModelTest {
     fun `名前を変えるダイアログを開くと、種類と板を保存し、閉じると保存を消す`() =
         runViewModelTest {
             val savedStateHandle = SavedStateHandle()
-            val viewModel = BoardListViewModel(FakeBoardRepository(), savedStateHandle)
+            val viewModel = BoardListViewModel(FakeBoardRepository(), savedStateHandle, FakeUnknownErrorLog())
 
             viewModel.openRenameDialog(url, "A")
             assertEquals("rename", savedStateHandle.get<String>(BoardListViewModel.BOARD_DIALOG_KIND_KEY))
@@ -396,7 +373,7 @@ class BoardListViewModelTest {
     fun `消すダイアログを開くと、種類と板を保存し、閉じると保存を消す`() =
         runViewModelTest {
             val savedStateHandle = SavedStateHandle()
-            val viewModel = BoardListViewModel(FakeBoardRepository(), savedStateHandle)
+            val viewModel = BoardListViewModel(FakeBoardRepository(), savedStateHandle, FakeUnknownErrorLog())
 
             viewModel.openDeleteDialog(url, "A")
             assertEquals("delete", savedStateHandle.get<String>(BoardListViewModel.BOARD_DIALOG_KIND_KEY))
@@ -410,7 +387,7 @@ class BoardListViewModelTest {
     @Test
     fun `保存した名前を変えるダイアログの値で作ると、途中でも理由もない同じダイアログで始まる`() =
         runViewModelTest {
-            val viewModel = BoardListViewModel(FakeBoardRepository(), savedDialog("rename", name = "名前"))
+            val viewModel = BoardListViewModel(FakeBoardRepository(), savedDialog("rename", name = "名前"), FakeUnknownErrorLog())
 
             assertEquals(RenameBoardDialogState(url, "名前"), viewModel.uiState.value.renameDialog)
             assertEquals(null, viewModel.uiState.value.deleteDialog)
@@ -419,7 +396,7 @@ class BoardListViewModelTest {
     @Test
     fun `保存した消すダイアログの値で作ると、途中でも理由もない同じダイアログで始まる`() =
         runViewModelTest {
-            val viewModel = BoardListViewModel(FakeBoardRepository(), savedDialog("delete", name = "名前"))
+            val viewModel = BoardListViewModel(FakeBoardRepository(), savedDialog("delete", name = "名前"), FakeUnknownErrorLog())
 
             assertEquals(DeleteBoardDialogState(url, "名前"), viewModel.uiState.value.deleteDialog)
             assertEquals(null, viewModel.uiState.value.renameDialog)
@@ -428,13 +405,14 @@ class BoardListViewModelTest {
     @Test
     fun `保存した値が足りないときや種類が分からないときは、ダイアログを開かずに始まる`() =
         runViewModelTest {
-            val unknown = BoardListViewModel(FakeBoardRepository(), savedDialog("other"))
+            val unknown = BoardListViewModel(FakeBoardRepository(), savedDialog("other"), FakeUnknownErrorLog())
             val noUrl =
                 BoardListViewModel(
                     FakeBoardRepository(),
                     SavedStateHandle(
                         mapOf(BoardListViewModel.BOARD_DIALOG_KIND_KEY to "rename"),
                     ),
+                    FakeUnknownErrorLog(),
                 )
 
             assertEquals(BoardListUiState(), unknown.uiState.value)
@@ -446,7 +424,7 @@ class BoardListViewModelTest {
         runViewModelTest {
             val repository = FakeBoardRepository()
             val savedStateHandle = SavedStateHandle()
-            val viewModel = BoardListViewModel(repository, savedStateHandle)
+            val viewModel = BoardListViewModel(repository, savedStateHandle, FakeUnknownErrorLog())
             viewModel.openRenameDialog(url, "A")
 
             viewModel.renameBoard(" 新しい ")
@@ -471,7 +449,7 @@ class BoardListViewModelTest {
             for ((result, failure) in expected) {
                 val repository = FakeBoardRepository()
                 val savedStateHandle = SavedStateHandle()
-                val viewModel = BoardListViewModel(repository, savedStateHandle)
+                val viewModel = BoardListViewModel(repository, savedStateHandle, FakeUnknownErrorLog())
                 viewModel.openRenameDialog(url, "A")
                 viewModel.renameBoard("")
 
@@ -488,7 +466,7 @@ class BoardListViewModelTest {
         runViewModelTest {
             val repository = FakeBoardRepository()
             val savedStateHandle = SavedStateHandle()
-            val viewModel = BoardListViewModel(repository, savedStateHandle)
+            val viewModel = BoardListViewModel(repository, savedStateHandle, FakeUnknownErrorLog())
             viewModel.openRenameDialog(url, "A")
             viewModel.renameBoard("B")
             advanceUntilIdle()
@@ -506,7 +484,7 @@ class BoardListViewModelTest {
     fun `名前を変えるダイアログを開いていないときは、変える操作を受けない`() =
         runViewModelTest {
             val repository = FakeBoardRepository()
-            val viewModel = BoardListViewModel(repository, SavedStateHandle())
+            val viewModel = BoardListViewModel(repository, SavedStateHandle(), FakeUnknownErrorLog())
 
             viewModel.renameBoard("B")
             advanceUntilIdle()
@@ -520,7 +498,7 @@ class BoardListViewModelTest {
         runViewModelTest {
             val repository = FakeBoardRepository()
             val savedStateHandle = SavedStateHandle()
-            val viewModel = BoardListViewModel(repository, savedStateHandle)
+            val viewModel = BoardListViewModel(repository, savedStateHandle, FakeUnknownErrorLog())
             viewModel.openDeleteDialog(url, "A")
 
             viewModel.deleteBoard(deleteData = true)
@@ -538,7 +516,7 @@ class BoardListViewModelTest {
     fun `データを消さない指定は、そのまま Repository に渡す`() =
         runViewModelTest {
             val repository = FakeBoardRepository()
-            val viewModel = BoardListViewModel(repository, SavedStateHandle())
+            val viewModel = BoardListViewModel(repository, SavedStateHandle(), FakeUnknownErrorLog())
             viewModel.openDeleteDialog(url, "A")
 
             viewModel.deleteBoard(deleteData = false)
@@ -552,7 +530,7 @@ class BoardListViewModelTest {
         runViewModelTest {
             val repository = FakeBoardRepository()
             val savedStateHandle = SavedStateHandle()
-            val viewModel = BoardListViewModel(repository, savedStateHandle)
+            val viewModel = BoardListViewModel(repository, savedStateHandle, FakeUnknownErrorLog())
             viewModel.openDeleteDialog(url, "A")
             viewModel.deleteBoard(deleteData = true)
 
@@ -568,7 +546,7 @@ class BoardListViewModelTest {
         runViewModelTest {
             val repository = FakeBoardRepository()
             val savedStateHandle = SavedStateHandle()
-            val viewModel = BoardListViewModel(repository, savedStateHandle)
+            val viewModel = BoardListViewModel(repository, savedStateHandle, FakeUnknownErrorLog())
             viewModel.openDeleteDialog(url, "A")
             viewModel.deleteBoard(deleteData = true)
 
@@ -590,7 +568,7 @@ class BoardListViewModelTest {
         runViewModelTest {
             val repository = FakeBoardRepository()
             val savedStateHandle = SavedStateHandle()
-            val viewModel = BoardListViewModel(repository, savedStateHandle)
+            val viewModel = BoardListViewModel(repository, savedStateHandle, FakeUnknownErrorLog())
             viewModel.openDeleteDialog(url, "A")
             viewModel.deleteBoard(deleteData = true)
             advanceUntilIdle()
@@ -608,7 +586,7 @@ class BoardListViewModelTest {
     fun `消すダイアログを開いていないときは、消す操作を受けない`() =
         runViewModelTest {
             val repository = FakeBoardRepository()
-            val viewModel = BoardListViewModel(repository, SavedStateHandle())
+            val viewModel = BoardListViewModel(repository, SavedStateHandle(), FakeUnknownErrorLog())
 
             viewModel.deleteBoard(deleteData = true)
             advanceUntilIdle()
@@ -621,7 +599,7 @@ class BoardListViewModelTest {
     fun `データを消せなかった状態では、消す操作を受けない`() =
         runViewModelTest {
             val repository = FakeBoardRepository()
-            val viewModel = BoardListViewModel(repository, SavedStateHandle())
+            val viewModel = BoardListViewModel(repository, SavedStateHandle(), FakeUnknownErrorLog())
             viewModel.openDeleteDialog(url, "A")
             viewModel.deleteBoard(deleteData = true)
             repository.deleteResult.complete(DeleteBoardResult.DataNotDeleted)

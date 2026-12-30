@@ -43,6 +43,11 @@ Android の設計の決まり (`.claude/rules/architecture.md` と `.claude/rule
 - Android の Flow (`catch` と、外部のライブラリの producer の例外): https://developer.android.com/kotlin/flow
 - architecture-samples の `TasksViewModel` (一覧の Flow の例外の扱い): https://github.com/android/architecture-samples/blob/main/app/src/main/java/com/example/android/architecture/blueprints/todoapp/tasks/TasksViewModel.kt
 - Now in Android の `SyncUtilities.kt` (`suspendRunCatching`): https://github.com/android/nowinandroid/blob/main/core/data/src/main/kotlin/com/google/samples/apps/nowinandroid/core/data/SyncUtilities.kt
+- ログに機密の情報を出すことのリスク (debug でないビルドでは logcat への出力を無害化すること): https://developer.android.com/privacy-and-security/risks/log-info-disclosure
+- `android.util.Log` のリファレンス: https://developer.android.com/reference/android/util/Log
+- Compose の Snackbar (数秒で消えること): https://developer.android.com/develop/ui/compose/components/snackbar
+- ローカル単体テスト (Android のクラスのメソッドが例外を投げること): https://developer.android.com/training/testing/local-tests
+- kotlinx.coroutines の Flow の `catch` 演算子 (下流の例外を受けないこと): https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines.flow/catch.html
 
 Material Design の資料は、m3.material.io を web-fetch で読もうとすると、本文が取れずタイトルだけでした (3 回試しました)。material-components-android の `docs/components/` の Snackbar のページ (Markdown) は、本文が読めました。
 

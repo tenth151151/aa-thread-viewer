@@ -29,6 +29,9 @@ class FakeBoardRepository(
         check(boards.tryEmit(Result.success(value)))
     }
 
+    /** 一覧の Flow を今集めている数。 */
+    val collectorCount: Int get() = boards.subscriptionCount.value
+
     fun failBoards(cause: Throwable) {
         check(boards.tryEmit(Result.failure(cause)))
     }

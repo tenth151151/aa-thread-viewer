@@ -4,6 +4,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
 
 /**
@@ -51,6 +53,23 @@ class FakeThreadListRepository : ThreadListRepository {
             pastLogUncancellable = uncancellable
         }
 
+    private var savedKeysGate = CompletableDeferred<Unit>().apply { complete(Unit) }
+
+    /**
+     * このあと最初に集める保存済みのキーの Flow を、返された [CompletableDeferred] を完了するまで何も出さないようにする。
+     * 2 回目以降に集めるときは、待たせない。
+     */
+    fun holdSavedKeys(): CompletableDeferred<Unit> = CompletableDeferred<Unit>().also { savedKeysGate = it }
+
+    /** null でなければ、[savedThreadKeys] を呼んだときに投げる。 */
+    var savedKeysCallError: Throwable? = null
+
+    /** null でなければ、保存済みのキーの Flow を集めたときに投げる。 */
+    var savedKeysError: Throwable? = null
+
+    /** null でなければ、[pastLogs] が投げる。 */
+    var pastLogsError: Throwable? = null
+
     private val savedKeys = mutableMapOf<String, MutableStateFlow<Set<String>>>()
 
     /** [boardUrl] の保存済みのキーの Flow が出す集合を、[keys] にする。 */
@@ -63,7 +82,15 @@ class FakeThreadListRepository : ThreadListRepository {
 
     override fun savedThreadKeys(boardUrl: String): Flow<Set<String>> {
         requestedSavedKeys += boardUrl
-        return savedKeys.getOrPut(boardUrl) { MutableStateFlow(emptySet()) }
+        savedKeysCallError?.let { throw it }
+        val keys = savedKeys.getOrPut(boardUrl) { MutableStateFlow(emptySet()) }
+        return flow {
+            val gate = savedKeysGate
+            savedKeysGate = CompletableDeferred<Unit>().apply { complete(Unit) }
+            gate.await()
+            savedKeysError?.let { throw it }
+            emitAll(keys)
+        }
     }
 
     override suspend fun pastLogs(
@@ -71,6 +98,7 @@ class FakeThreadListRepository : ThreadListRepository {
         currentKeys: Set<String>,
     ): List<PastLog> {
         pastLogRequests += boardUrl to currentKeys
+        pastLogsError?.let { throw it }
         val gate = pastLogGate
         if (pastLogUncancellable) withContext(NonCancellable) { gate.await() } else gate.await()
         return pastLogResults[boardUrl].orEmpty().filter { it.key !in currentKeys }

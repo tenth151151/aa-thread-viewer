@@ -9,6 +9,8 @@ import io.github.tenth151151.aathreadviewer.data.AddBoardResult
 import io.github.tenth151151.aathreadviewer.data.BoardRepository
 import io.github.tenth151151.aathreadviewer.data.DeleteBoardResult
 import io.github.tenth151151.aathreadviewer.data.RenameBoardResult
+import io.github.tenth151151.aathreadviewer.log.UnknownErrorLog
+import io.github.tenth151151.aathreadviewer.log.recoverUnknownError
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,22 +26,45 @@ class BoardListViewModel
     constructor(
         private val repository: BoardRepository,
         private val savedStateHandle: SavedStateHandle,
+        private val errorLog: UnknownErrorLog,
     ) : ViewModel() {
         private val _uiState = MutableStateFlow(restoreUiState())
         val uiState: StateFlow<BoardListUiState> = _uiState.asStateFlow()
 
         init {
+            collectBoards()
+        }
+
+        /**
+         * 読めなかった板の一覧を、読み込み中にしてから集め直す。読めなかった状態のときだけ受ける。
+         * 読み込み中にするのを先にするので、続けて呼んでも、集める処理は 1 つだけになる。
+         */
+        fun retry() {
+            if (_uiState.value.boards !is BoardListState.LoadFailed) return
+            _uiState.update { it.copy(boards = BoardListState.Loading) }
+            collectBoards()
+        }
+
+        private fun collectBoards() {
             viewModelScope.launch {
-                repository
-                    .observeBoards()
-                    // 読めなかった原因だけを捕まえる。ほかの例外と CancellationException は、そのまま投げる。
-                    .catch { cause ->
-                        if (cause !is IOException && cause !is SQLiteException) throw cause
-                        _uiState.update { it.copy(boards = BoardListState.LoadFailed) }
-                    }.collect { boards ->
-                        _uiState.update { it.copy(boards = BoardListState.Loaded(boards)) }
-                    }
+                errorLog.recoverUnknownError(
+                    "板の一覧の読み込み",
+                    onUnknownError = { showBoards(BoardListState.LoadFailed(BoardListFailure.Unknown)) },
+                ) {
+                    repository
+                        .observeBoards()
+                        // 読めなかった原因として決めた型だけを捕まえ、ほかは投げる。投げた例外は、外側で受けて不明な問題にする。
+                        // catch 演算子は下流の例外を受けないので、外側は集める処理の全体を囲む。
+                        .catch { cause ->
+                            if (cause !is IOException && cause !is SQLiteException) throw cause
+                            showBoards(BoardListState.LoadFailed(BoardListFailure.Unreadable))
+                        }.collect { showBoards(BoardListState.Loaded(it)) }
+                }
             }
+        }
+
+        private fun showBoards(boards: BoardListState) {
+            _uiState.update { it.copy(boards = boards) }
         }
 
         fun openAddDialog() {
@@ -61,17 +86,26 @@ class BoardListViewModel
             if (_uiState.value.addDialog?.isAdding != false) return
             _uiState.update { it.copy(addDialog = AddBoardDialogState(isAdding = true)) }
             viewModelScope.launch {
-                val failure =
-                    when (repository.addBoard(input)) {
-                        AddBoardResult.Added -> null
-                        AddBoardResult.AlreadyAdded -> AddBoardFailure.AlreadyAdded
-                        AddBoardResult.NotHttps -> AddBoardFailure.NotHttps
-                        AddBoardResult.Unreadable -> AddBoardFailure.Unreadable
-                        AddBoardResult.SaveFailed -> AddBoardFailure.SaveFailed
+                errorLog.recoverUnknownError(
+                    "板の追加",
+                    onUnknownError = {
+                        _uiState.update {
+                            it.copy(addDialog = it.addDialog?.copy(isAdding = false, failure = AddBoardFailure.Unknown))
+                        }
+                    },
+                ) {
+                    val failure =
+                        when (repository.addBoard(input)) {
+                            AddBoardResult.Added -> null
+                            AddBoardResult.AlreadyAdded -> AddBoardFailure.AlreadyAdded
+                            AddBoardResult.NotHttps -> AddBoardFailure.NotHttps
+                            AddBoardResult.Unreadable -> AddBoardFailure.Unreadable
+                            AddBoardResult.SaveFailed -> AddBoardFailure.SaveFailed
+                        }
+                    if (failure == null) savedStateHandle[ADD_DIALOG_OPEN_KEY] = false
+                    _uiState.update {
+                        it.copy(addDialog = failure?.let { reason -> AddBoardDialogState(failure = reason) })
                     }
-                if (failure == null) savedStateHandle[ADD_DIALOG_OPEN_KEY] = false
-                _uiState.update {
-                    it.copy(addDialog = failure?.let { reason -> AddBoardDialogState(failure = reason) })
                 }
             }
         }
@@ -98,15 +132,24 @@ class BoardListViewModel
             if (dialog.isRenaming) return
             _uiState.update { it.copy(renameDialog = dialog.copy(isRenaming = true, failure = null)) }
             viewModelScope.launch {
-                val failure =
-                    when (repository.renameBoard(dialog.url, displayName)) {
-                        RenameBoardResult.Renamed -> null
-                        RenameBoardResult.EmptyName -> RenameBoardFailure.EmptyName
-                        RenameBoardResult.SaveFailed -> RenameBoardFailure.SaveFailed
+                errorLog.recoverUnknownError(
+                    "板の表示名の変更",
+                    onUnknownError = {
+                        _uiState.update {
+                            it.copy(renameDialog = it.renameDialog?.copy(isRenaming = false, failure = RenameBoardFailure.Unknown))
+                        }
+                    },
+                ) {
+                    val failure =
+                        when (repository.renameBoard(dialog.url, displayName)) {
+                            RenameBoardResult.Renamed -> null
+                            RenameBoardResult.EmptyName -> RenameBoardFailure.EmptyName
+                            RenameBoardResult.SaveFailed -> RenameBoardFailure.SaveFailed
+                        }
+                    if (failure == null) clearBoardDialog()
+                    _uiState.update {
+                        it.copy(renameDialog = failure?.let { reason -> dialog.copy(isRenaming = false, failure = reason) })
                     }
-                if (failure == null) clearBoardDialog()
-                _uiState.update {
-                    it.copy(renameDialog = failure?.let { reason -> dialog.copy(isRenaming = false, failure = reason) })
                 }
             }
         }
@@ -133,16 +176,27 @@ class BoardListViewModel
             if (dialog.isDeleting || dialog.failure == DeleteBoardFailure.DataNotDeleted) return
             _uiState.update { it.copy(deleteDialog = dialog.copy(isDeleting = true, failure = null)) }
             viewModelScope.launch {
-                val failure =
-                    when (repository.deleteBoard(dialog.url, deleteData)) {
-                        DeleteBoardResult.Deleted -> null
-                        DeleteBoardResult.DataNotDeleted -> DeleteBoardFailure.DataNotDeleted
-                        DeleteBoardResult.Failed -> DeleteBoardFailure.Failed
+                errorLog.recoverUnknownError(
+                    "板の削除",
+                    onUnknownError = {
+                        // 行を消したあとの例外でも、作り直されたあとに、もうない板の確認を開き直さない。ダイアログは開いたままにして、もう一度消せる。
+                        clearBoardDialog()
+                        _uiState.update {
+                            it.copy(deleteDialog = it.deleteDialog?.copy(isDeleting = false, failure = DeleteBoardFailure.Unknown))
+                        }
+                    },
+                ) {
+                    val failure =
+                        when (repository.deleteBoard(dialog.url, deleteData)) {
+                            DeleteBoardResult.Deleted -> null
+                            DeleteBoardResult.DataNotDeleted -> DeleteBoardFailure.DataNotDeleted
+                            DeleteBoardResult.Failed -> DeleteBoardFailure.Failed
+                        }
+                    // 板がもう消えているときは、作り直されたあとに、消した板の確認を開き直さない。
+                    if (failure != DeleteBoardFailure.Failed) clearBoardDialog()
+                    _uiState.update {
+                        it.copy(deleteDialog = failure?.let { reason -> dialog.copy(isDeleting = false, failure = reason) })
                     }
-                // 板がもう消えているときは、作り直されたあとに、消した板の確認を開き直さない。
-                if (failure != DeleteBoardFailure.Failed) clearBoardDialog()
-                _uiState.update {
-                    it.copy(deleteDialog = failure?.let { reason -> dialog.copy(isDeleting = false, failure = reason) })
                 }
             }
         }

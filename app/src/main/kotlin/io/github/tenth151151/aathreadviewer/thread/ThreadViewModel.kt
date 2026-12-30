@@ -13,9 +13,12 @@ import io.github.tenth151151.aathreadviewer.data.ReadingPositionResult
 import io.github.tenth151151.aathreadviewer.data.ThreadLoadException
 import io.github.tenth151151.aathreadviewer.data.ThreadLoadFailure
 import io.github.tenth151151.aathreadviewer.data.ThreadRepository
+import io.github.tenth151151.aathreadviewer.log.UnknownErrorLog
+import io.github.tenth151151.aathreadviewer.log.recoverUnknownError
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 @HiltViewModel(assistedFactory = ThreadViewModel.Factory::class)
@@ -25,6 +28,7 @@ class ThreadViewModel
         @Assisted private val source: ThreadSource,
         private val repository: ThreadRepository,
         private val positionRepository: ReadingPositionRepository,
+        private val errorLog: UnknownErrorLog,
     ) : ViewModel() {
         private val _uiState = MutableStateFlow<ThreadUiState>(ThreadUiState.Loading)
         val uiState: StateFlow<ThreadUiState> = _uiState.asStateFlow()
@@ -47,19 +51,32 @@ class ThreadViewModel
 
         init {
             viewModelScope.launch {
-                _uiState.value =
-                    loadSource(source).fold(
-                        onSuccess = { openedState(it) },
-                        onFailure = { ThreadUiState.Error((it as? ThreadLoadException)?.failure ?: ThreadLoadFailure.CannotOpen) },
-                    )
+                errorLog.recoverUnknownError(
+                    "スレッドの読み込み",
+                    onUnknownError = { _uiState.value = ThreadUiState.Error(ThreadLoadFailure.Unknown) },
+                ) {
+                    _uiState.value =
+                        loadSource(source).fold(
+                            onSuccess = { openedState(it) },
+                            onFailure = { ThreadUiState.Error(failureOf(it)) },
+                        )
+                }
             }
         }
 
         // 開いたときの状態を作る。板のスレッドは、記録も読み終えてから返す。
+        // 記録の読み込みで想定していない例外が出ても、読めたレスは出し、知らせる。記録を読めなかったときと同じく、先頭から出して、保存しない。
         private suspend fun openedState(loaded: LoadedThread): ThreadUiState.Success {
             val success = ThreadUiState.Success(heading = headingOf(loaded), posts = loaded.thread.posts, saveFailed = loaded.saveFailed)
             val boardThread = source as? ThreadSource.BoardThread ?: return success
-            val result = positionRepository.load(boardThread.boardUrl, boardThread.threadKey)
+            val result =
+                errorLog.recoverUnknownError("スレッドの読んだ位置の読み込み", onUnknownError = { null }) {
+                    positionRepository.load(boardThread.boardUrl, boardThread.threadKey)
+                }
+            if (result == null) {
+                savable = false
+                return success.copy(unknownError = true)
+            }
             savable = result != ReadingPositionResult.Unreadable
             val position = (result as? ReadingPositionResult.Found)?.position ?: return success
             val postCount = success.posts.size
@@ -79,7 +96,7 @@ class ThreadViewModel
 
         /**
          * 板のスレッドを更新する。端末の dat と、最初の読み込みの途中と、更新の途中は、何もしない。
-         * 始めるときに、前の知らせと保存できなかったことを消す。
+         * 始めるときに、前の知らせと、保存できなかったことと、読んだ位置を読めなかった知らせを消す。
          * 更新の途中であることは、コルーチンを始める前に反映する。続けて呼ばれたときに、2 回目を断るため。
          * 終わったときの状態は、そのときの状態から作る (途中で知らせを消されても、更新の途中の印を保つため)。
          */
@@ -99,6 +116,7 @@ class ThreadViewModel
                                 isUpdating = true,
                                 updateNotice = null,
                                 saveFailed = false,
+                                unknownError = false,
                             )
                         }
                     }
@@ -109,9 +127,30 @@ class ThreadViewModel
                 }
             _uiState.value = started
             viewModelScope.launch {
-                val result = repository.updateBoardThread(boardThread.boardUrl, boardThread.threadKey)
-                // 読めなかった画面では記録を読むので中断する。その間も更新の途中のままなので、ほかの操作で状態は変わらない。
-                _uiState.value = updated(_uiState.value, result)
+                errorLog.recoverUnknownError("スレッドの更新", onUnknownError = { showUnknownUpdateFailure() }) {
+                    val result = repository.updateBoardThread(boardThread.boardUrl, boardThread.threadKey)
+                    // 読めなかった画面では記録を読むので中断する。その間も更新の途中のままなので、ほかの操作で状態は変わらない。
+                    _uiState.value = updated(_uiState.value, result)
+                }
+            }
+        }
+
+        // 途中で知らせが消されていても壊さないよう、今の状態から作る。
+        private fun showUnknownUpdateFailure() {
+            _uiState.update {
+                when (it) {
+                    ThreadUiState.Loading -> {
+                        it
+                    }
+
+                    is ThreadUiState.Success -> {
+                        it.copy(isUpdating = false, updateNotice = UpdateNotice.Failed(ThreadLoadFailure.Unknown))
+                    }
+
+                    is ThreadUiState.Error -> {
+                        ThreadUiState.Error(ThreadLoadFailure.Unknown)
+                    }
+                }
             }
         }
 
@@ -151,15 +190,22 @@ class ThreadViewModel
                 }
             }
 
-        // 更新で原因が分からない失敗は、取れなかった理由にする。
-        private fun failureOf(error: Throwable): ThreadLoadFailure =
-            (error as? ThreadLoadException)?.failure ?: ThreadLoadFailure.FetchFailed
+        // 結果の失敗が Repository の約束の型でないときは、そのまま投げ、処理の入口で受ける (取り消しは投げ直され、ほかは不明な問題になる)。
+        private fun failureOf(error: Throwable): ThreadLoadFailure = (error as? ThreadLoadException)?.failure ?: throw error
 
         /** 更新の知らせを出し終えたことを受け、知らせを消す。受ける条件は [saveFailedShown] と同じ。 */
         fun updateNoticeShown() {
             val current = _uiState.value
             if (current is ThreadUiState.Success) {
                 _uiState.value = current.copy(updateNotice = null)
+            }
+        }
+
+        /** 読んだ位置を読めなかった知らせを出し終えたことを受け、知らせを消す。受ける条件は [saveFailedShown] と同じ。 */
+        fun unknownErrorShown() {
+            val current = _uiState.value
+            if (current is ThreadUiState.Success) {
+                _uiState.value = current.copy(unknownError = false)
             }
         }
 

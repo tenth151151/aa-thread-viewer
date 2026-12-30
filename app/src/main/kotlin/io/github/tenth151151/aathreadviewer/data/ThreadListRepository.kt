@@ -61,6 +61,9 @@ enum class ThreadListFailure {
 
     /** 取れた中身が空 (0 バイト) だった。保存した一覧を解析できるときだけの理由で、保存した一覧は変えない。 */
     EmptyResponse,
+
+    /** 不明な問題。Repository は返さない。ViewModel が、想定していない例外を受けたときに使う。 */
+    Unknown,
 }
 
 /**

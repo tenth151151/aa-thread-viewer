@@ -39,4 +39,10 @@ class ThreadErrorMessageTest {
         assertEquals(R.string.thread_error_fetch_failed, updateFailureMessage(ThreadLoadFailure.FetchFailed))
         assertEquals(R.string.thread_error_posts_decreased, updateFailureMessage(ThreadLoadFailure.PostsDecreased))
     }
+
+    @Test
+    fun `不明な問題には、読み込みでも更新でも不明な問題の文言を返す`() {
+        assertEquals(R.string.unknown_error, errorMessage(ThreadLoadFailure.Unknown))
+        assertEquals(R.string.unknown_error, updateFailureMessage(ThreadLoadFailure.Unknown))
+    }
 }

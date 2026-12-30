@@ -20,6 +20,8 @@ sealed interface ThreadListUiState {
         val savedThreadKeys: Set<String> = emptySet(),
         /** 板の記録。キーはスレッドのキー。 */
         val readingPositions: Map<String, ReadingPosition> = emptyMap(),
+        /** 一覧の補助の情報を、想定していない例外で読めなかったことの知らせ。出し終えるまで残る。 */
+        val unknownError: Boolean = false,
     ) : ThreadListUiState {
         /**
          * 画面の中に出すもの。一覧か過去ログがあるときは、それを出す。どちらもなくて取り直しに失敗しているときは、空の文の代わりに、失敗の文を出す。
