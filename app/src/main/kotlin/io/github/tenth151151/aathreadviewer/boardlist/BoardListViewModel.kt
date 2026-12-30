@@ -114,7 +114,7 @@ class BoardListViewModel
             url: String,
             displayName: String,
         ) {
-            if (isAnyDialogOpen()) return
+            if (isAnyDialogOpen() || isMissingBoard(url)) return
             saveBoardDialog(RENAME_KIND, url, displayName)
             _uiState.update { it.copy(renameDialog = RenameBoardDialogState(url, displayName)) }
         }
@@ -158,7 +158,7 @@ class BoardListViewModel
             url: String,
             displayName: String,
         ) {
-            if (isAnyDialogOpen()) return
+            if (isAnyDialogOpen() || isMissingBoard(url)) return
             saveBoardDialog(DELETE_KIND, url, displayName)
             _uiState.update { it.copy(deleteDialog = DeleteBoardDialogState(url, displayName)) }
         }
@@ -204,6 +204,13 @@ class BoardListViewModel
         private fun isAnyDialogOpen(): Boolean {
             val state = _uiState.value
             return state.addDialog != null || state.renameDialog != null || state.deleteDialog != null
+        }
+
+        // 読めた一覧にない板は、操作の対象がないので、ダイアログを開かない。
+        // 読み込み中と読めなかったときは、対象がないとは分からないので、開く。
+        private fun isMissingBoard(url: String): Boolean {
+            val boards = _uiState.value.boards
+            return boards is BoardListState.Loaded && boards.boards.none { it.url == url }
         }
 
         private fun saveBoardDialog(

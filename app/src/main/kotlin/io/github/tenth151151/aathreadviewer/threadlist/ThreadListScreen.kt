@@ -95,7 +95,7 @@ fun ThreadListContent(
         topBar = {
             TopAppBar(
                 title = { Text(text = displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                actions = { OverflowMenu(onRefresh = onRefresh) },
+                actions = { OverflowMenu(isRefreshEnabled = uiState.isReadyForRefresh, onRefresh = onRefresh) },
             )
         },
     ) { innerPadding ->
@@ -195,7 +195,10 @@ private fun RefreshBox(
 }
 
 @Composable
-private fun OverflowMenu(onRefresh: () -> Unit) {
+private fun OverflowMenu(
+    isRefreshEnabled: Boolean,
+    onRefresh: () -> Unit,
+) {
     // 開け閉めは UI 要素の状態なので、Composable に持つ。
     var expanded by rememberSaveable { mutableStateOf(false) }
     Box {
@@ -209,6 +212,7 @@ private fun OverflowMenu(onRefresh: () -> Unit) {
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(
                 text = { Text(text = stringResource(R.string.thread_list_refresh)) },
+                enabled = isRefreshEnabled,
                 onClick = {
                     expanded = false
                     onRefresh()

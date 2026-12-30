@@ -102,27 +102,26 @@ class ThreadViewModel
          */
         fun update() {
             val boardThread = source as? ThreadSource.BoardThread ?: return
+            val current = _uiState.value
+            if (!current.isReadyForUpdate) return
             val started =
-                when (val current = _uiState.value) {
+                when (current) {
+                    // 読み込みの途中は、上で断っている。
                     ThreadUiState.Loading -> {
                         return
                     }
 
                     is ThreadUiState.Success -> {
-                        if (current.isUpdating) {
-                            return
-                        } else {
-                            current.copy(
-                                isUpdating = true,
-                                updateNotice = null,
-                                saveFailed = false,
-                                unknownError = false,
-                            )
-                        }
+                        current.copy(
+                            isUpdating = true,
+                            updateNotice = null,
+                            saveFailed = false,
+                            unknownError = false,
+                        )
                     }
 
                     is ThreadUiState.Error -> {
-                        if (current.isUpdating) return else current.copy(isUpdating = true)
+                        current.copy(isUpdating = true)
                     }
                 }
             _uiState.value = started

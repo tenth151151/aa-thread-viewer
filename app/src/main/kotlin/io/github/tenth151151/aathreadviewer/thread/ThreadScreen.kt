@@ -195,7 +195,7 @@ fun ThreadContent(
         topBar = {
             TopAppBar(
                 title = { barHeading(uiState)?.let { Text(text = headingText(it), maxLines = 1, overflow = TextOverflow.Ellipsis) } },
-                actions = { if (canUpdate) OverflowMenu(onUpdate = updateFromStart) },
+                actions = { if (canUpdate) OverflowMenu(isUpdateEnabled = uiState.isReadyForUpdate, onUpdate = updateFromStart) },
                 scrollBehavior = scrollBehavior,
             )
         },
@@ -350,7 +350,10 @@ private fun PullUpBox(
 }
 
 @Composable
-private fun OverflowMenu(onUpdate: () -> Unit) {
+private fun OverflowMenu(
+    isUpdateEnabled: Boolean,
+    onUpdate: () -> Unit,
+) {
     // 開け閉めは UI 要素の状態なので、Composable に持つ。
     var expanded by rememberSaveable { mutableStateOf(false) }
     Box {
@@ -364,6 +367,7 @@ private fun OverflowMenu(onUpdate: () -> Unit) {
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(
                 text = { Text(text = stringResource(R.string.thread_update)) },
+                enabled = isUpdateEnabled,
                 onClick = {
                     expanded = false
                     onUpdate()

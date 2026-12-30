@@ -4,7 +4,9 @@ import io.github.tenth151151.aathreadviewer.dat.SubjectEntry
 import io.github.tenth151151.aathreadviewer.data.ReadingPosition
 import io.github.tenth151151.aathreadviewer.data.ThreadListFailure
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ThreadListUiStateTest {
@@ -183,5 +185,30 @@ class ThreadListUiStateTest {
         assertNull(pastLogUnread(position(readUpTo = 30, datPostCount = null)))
         assertNull(pastLogUnread(position(readUpTo = 50, datPostCount = 50)))
         assertNull(pastLogUnread(position(readUpTo = 51, datPostCount = 50)))
+    }
+
+    @Test
+    fun `最初の読み込みの途中は、取り直しを受けない`() {
+        assertFalse(ThreadListUiState.Loading.isReadyForRefresh)
+    }
+
+    @Test
+    fun `一覧を読めたあとは、取り直しを受ける`() {
+        assertTrue(ThreadListUiState.Loaded(threads).isReadyForRefresh)
+    }
+
+    @Test
+    fun `一覧を出して取り直している途中は、取り直しを受けない`() {
+        assertFalse(ThreadListUiState.Loaded(threads, isRefreshing = true).isReadyForRefresh)
+    }
+
+    @Test
+    fun `読めなかった画面では、取り直しを受ける`() {
+        assertTrue(ThreadListUiState.LoadFailed(ThreadListFailure.FetchFailed).isReadyForRefresh)
+    }
+
+    @Test
+    fun `読めなかった画面で取り直している途中は、取り直しを受けない`() {
+        assertFalse(ThreadListUiState.LoadFailed(ThreadListFailure.FetchFailed, isRefreshing = true).isReadyForRefresh)
     }
 }

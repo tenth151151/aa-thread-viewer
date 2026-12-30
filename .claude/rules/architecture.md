@@ -28,6 +28,16 @@ MVVM + UDF (単方向データフロー) で作ります。
     - 切り替え (呼び出し元のラムダを呼ぶこと) は、Composable の本体で直接呼ばず、`LaunchedEffect` の中で呼びます。本体で呼ぶと、組み直すたびに呼ばれて、同じ画面が何度もバックスタックに積まれるためです。呼び出し元のラムダは、`rememberUpdatedState` で持ちます。公式の UI events のページの例も、この形です。
     - 切り替えたあとに、戻ってきたときにまた切り替わらないようにします。ViewModel は画面のエントリーにスコープしていて、次の画面にいる間も残るので、ViewModel の UI state だけで切り替えを決めると、戻ってきたときにまた切り替わるためです。公式のページは、元の画面がバックスタックに残るときは、切り替えるかどうかを示す追加の状態を UI に持つとしています (画面の切り替えのロジックは UI の関心ごとであるため)。例では、操作を受けたときに `rememberSaveable` のフラグを true にし、フラグが true の間だけ UI state を見て切り替え、切り替える直前にフラグを false に戻しています。このフラグと上の `LaunchedEffect` は、UI state を集める `XxxScreen` に置き、状態を持たない `XxxContent` には置きません。
   - それ以外の操作 (状態を変える操作、データ層とやり取りする操作) は、ViewModel のメソッドで受けます。ただし、UI 要素の状態だけを変える操作 (開け閉めの切り替えなど) は、Composable の中で扱ってかまいません。ただし、ビジネスロジックが読んだり書いたりする UI 要素の状態を変える操作は除きます (「画面の設計」の節の、ViewModel に上げる項目。その下のスクロールの位置の項目に当たるものは、除かずに Composable の中で扱います)。
+  - ViewModel は、今の状態で受けてはいけない操作を、自分で断ります。画面がボタンを隠したり押せなくしたりするだけにしません。画面の作りが変わったときや、組み直しの間の操作で、ViewModel に届くおそれがあるためです。
+    - 受けてはいけない操作は、受けると、次のようになるものです。
+      - 同じ処理が重なって動く。
+      - 利用者にまだ要る状態や失敗の理由が、意図せず失われる。利用者がやり直すときに、前の失敗の理由を消すのは、これに当たりません。
+      - ViewModel が持つ状態や受け取った値から、操作の対象がないと分かる (ダイアログを開いていないのに確定する、端末の dat を更新するなど)。データ層で初めて分かるときは、データ層で扱います。
+    - メソッドの先頭で今の状態を見て、何もせずに返ります。入力の誤りのように、利用者が直せるものは、理由を UI state に入れて知らせます。
+    - 処理の途中であることは、コルーチンを起こす前に UI state に反映します。続けて呼ばれたときに、2 回目を断るためです。
+    - 画面でも、受けない操作のボタンやメニューの項目は、押せなくするか隠します。利用者に、今はできないと分かるようにするためです。
+    - 断ることを、ViewModel の単体テストで確かめます。
+    - 根拠: 公式の State production のページの `initialize` の例は、2 回目の呼び出しを先頭で断っています。公式の Room の codelab は、保存ボタンの `enabled` と、ViewModel の `saveItem()` の中の確かめの両方で、入力を確かめています。無効な操作を ViewModel で断るべきだとする公式の文は、UI layer の下のページや Architecture recommendations などを調べた範囲 (語句の検索を含みます) では見つかりませんでした。architecture-samples の `TasksViewModel.refresh()` は、更新中の 2 回目の更新を断っていません。すべての操作にこの決まりを当てるのは、本プロジェクトの決めごとです。
 - 知らせ (取り直しの失敗、保存できなかったことなど) は、UI state に持たせます。画面 (`XxxScreen`) の `LaunchedEffect` で Snackbar に出し、出し終えたら ViewModel のメソッドを呼んで、UI state から消してもらいます (`ThreadListScreen` の `NoticeEffects` と `ThreadListViewModel.refreshFailureShown()` と `loadFailureShown()` と `saveFailedShown()` と `unknownErrorShown()`、`ThreadScreen` の `NoticeEffects` と `ThreadViewModel.updateNoticeShown()` と `saveFailedShown()` と `unknownErrorShown()`)。「公式の推奨のうち、特に守るものは次のとおりです」の箇条書きの「ViewModel から UI にイベントを送りません」の項に沿う形です。
   - 出し終える前にほかの画面へ移ったときに、同じ知らせがもう一度出ることと、確かめた事実は、`.claude/rules/architecture-details.md` の「知らせ」の節にあります。
 - UI state を sealed にするか data class にするかは、画面ごとに決めます。
