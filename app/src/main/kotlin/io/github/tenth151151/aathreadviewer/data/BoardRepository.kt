@@ -2,7 +2,10 @@ package io.github.tenth151151.aathreadviewer.data
 
 import kotlinx.coroutines.flow.Flow
 
-/** 板の一覧を扱う Repository。 */
+/**
+ * 板の一覧を扱う Repository。
+ * 各関数に書いた失敗のほかの例外は、捕まえずに投げる。
+ */
 interface BoardRepository {
     /**
      * 板を、足した順に出す。足されたり変わったりするたびに、新しい一覧を出す。
@@ -36,6 +39,7 @@ interface BoardRepository {
      * URL が [url] の板を、一覧から消す。[deleteData] が true のときは、板のスレッドの記録と、板のディレクトリ (取得済みのデータ) も消す。false のときは、どちらも残す。
      * 記録は、板の一覧の行と一緒に消す。片方を消せないときは、どちらも残す。
      * 板の一覧を先に消し、そのあとでディレクトリを消す。結果は [DeleteBoardResult] で返す。
+     * [deleteData] が true で、[url] を板の URL ([BoardUrl.parse]) として読めないときは、何も消さずに [DeleteBoardResult.Failed] を返す。
      */
     suspend fun deleteBoard(
         url: String,
