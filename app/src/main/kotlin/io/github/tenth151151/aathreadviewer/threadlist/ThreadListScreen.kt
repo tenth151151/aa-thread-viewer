@@ -67,6 +67,7 @@ fun ThreadListScreen(
         onRefreshFailureShown = viewModel::refreshFailureShown,
         onLoadFailureShown = viewModel::loadFailureShown,
         onSaveFailedShown = viewModel::saveFailedShown,
+        onUnknownErrorShown = viewModel::unknownErrorShown,
     )
     ThreadListContent(
         uiState = uiState,
@@ -120,7 +121,7 @@ fun ThreadListContent(
     }
 }
 
-// 一覧か過去ログがあるときの取り直しの失敗と、最初の取得の失敗 (過去ログだけを出しているとき)、保存できなかったことは、Snackbar で出す。出し終えたら ViewModel に知らせて、UI state から消してもらう。
+// 一覧か過去ログがあるときの取り直しの失敗と、最初の取得の失敗 (過去ログだけを出しているとき)、保存できなかったこと、補助の情報を読めなかった不明な問題は、Snackbar で出す。出し終えたら ViewModel に知らせて、UI state から消してもらう。
 // 一覧も過去ログもないときの取り直しの失敗は、画面の中に出す (ThreadListUiState.Loaded.body) ので、ここでは出さない。
 // 最初の取得の失敗の文は、取り直しの失敗の文と違い、「取り直せませんでした。」を付けない。
 // 複数が同時に立っているときは、SnackbarHostState が順に出す。
@@ -131,12 +132,15 @@ private fun NoticeEffects(
     onRefreshFailureShown: () -> Unit,
     onLoadFailureShown: () -> Unit,
     onSaveFailedShown: () -> Unit,
+    onUnknownErrorShown: () -> Unit,
 ) {
     val loaded = uiState as? ThreadListUiState.Loaded
     val saveFailed = loaded?.saveFailed == true
+    val unknownError = loaded?.unknownError == true
     val refreshFailure = loaded?.snackbarRefreshFailure
     val loadFailure = loaded?.loadFailure
     val saveFailedMessage = stringResource(R.string.thread_list_save_failed)
+    val unknownErrorMessage = stringResource(R.string.unknown_error)
     val refreshFailedMessage =
         refreshFailure?.let {
             stringResource(
@@ -148,6 +152,13 @@ private fun NoticeEffects(
     val currentOnRefreshFailureShown by rememberUpdatedState(onRefreshFailureShown)
     val currentOnLoadFailureShown by rememberUpdatedState(onLoadFailureShown)
     val currentOnSaveFailedShown by rememberUpdatedState(onSaveFailedShown)
+    val currentOnUnknownErrorShown by rememberUpdatedState(onUnknownErrorShown)
+    LaunchedEffect(unknownError) {
+        if (unknownError) {
+            snackbarHostState.showSnackbar(unknownErrorMessage)
+            currentOnUnknownErrorShown()
+        }
+    }
     LaunchedEffect(saveFailed) {
         if (saveFailed) {
             snackbarHostState.showSnackbar(saveFailedMessage)

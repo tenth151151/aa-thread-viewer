@@ -12,4 +12,5 @@ fun failureMessage(failure: ThreadListFailure): Int =
         ThreadListFailure.TooLarge -> R.string.thread_list_error_too_large
         ThreadListFailure.Unreadable -> R.string.thread_list_error_unreadable
         ThreadListFailure.EmptyResponse -> R.string.thread_list_error_empty_response
+        ThreadListFailure.Unknown -> R.string.unknown_error
     }

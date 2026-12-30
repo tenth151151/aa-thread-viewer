@@ -86,6 +86,7 @@ fun ThreadScreen(
         snackbarHostState = snackbarHostState,
         onUpdateNoticeShown = viewModel::updateNoticeShown,
         onSaveFailedShown = viewModel::saveFailedShown,
+        onUnknownErrorShown = viewModel::unknownErrorShown,
     )
     // 板のスレッドの位置を、ON_STOP と、画面が組み立てから外れるときに保存する。
     LifecycleStartEffect(viewModel) {
@@ -104,18 +105,20 @@ fun ThreadScreen(
     )
 }
 
-// 更新の知らせと、保存できなかったことを Snackbar で知らせ、出し終えたら ViewModel に伝える。
-// 2 つが同時に立っているときは、更新の知らせを先に出す。保存できなかったことは、更新の知らせが消えてから出す。
+// 更新の知らせと、保存できなかったことと、読んだ位置を読めなかった不明な問題を Snackbar で知らせ、出し終えたら ViewModel に伝える。
+// 3 つが同時に立っているときは、更新の知らせ、不明な問題、保存できなかったことの順に出るはず (LaunchedEffect の並びからの推論で、画面では確かめていない)。保存できなかったことは、更新の知らせが消えてから出す。
 @Composable
 private fun NoticeEffects(
     uiState: ThreadUiState,
     snackbarHostState: SnackbarHostState,
     onUpdateNoticeShown: () -> Unit,
     onSaveFailedShown: () -> Unit,
+    onUnknownErrorShown: () -> Unit,
 ) {
     val success = uiState as? ThreadUiState.Success
     val updateNotice = success?.updateNotice
     val saveFailed = success?.saveFailed == true
+    val unknownError = success?.unknownError == true
     val updateNoticeMessage =
         when (updateNotice) {
             is UpdateNotice.NewPosts -> {
@@ -135,12 +138,20 @@ private fun NoticeEffects(
             }
         }
     val saveFailedMessage = stringResource(R.string.thread_save_failed)
+    val unknownErrorMessage = stringResource(R.string.unknown_error)
     val currentOnUpdateNoticeShown by rememberUpdatedState(onUpdateNoticeShown)
     val currentOnSaveFailedShown by rememberUpdatedState(onSaveFailedShown)
+    val currentOnUnknownErrorShown by rememberUpdatedState(onUnknownErrorShown)
     LaunchedEffect(updateNotice) {
         if (updateNoticeMessage != null) {
             snackbarHostState.showSnackbar(updateNoticeMessage)
             currentOnUpdateNoticeShown()
+        }
+    }
+    LaunchedEffect(unknownError) {
+        if (unknownError) {
+            snackbarHostState.showSnackbar(unknownErrorMessage)
+            currentOnUnknownErrorShown()
         }
     }
     LaunchedEffect(saveFailed, updateNotice == null) {

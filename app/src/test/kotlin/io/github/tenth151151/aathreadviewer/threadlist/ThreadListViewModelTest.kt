@@ -7,6 +7,7 @@ import io.github.tenth151151.aathreadviewer.data.PastLog
 import io.github.tenth151151.aathreadviewer.data.ReadingPosition
 import io.github.tenth151151.aathreadviewer.data.ThreadListFailure
 import io.github.tenth151151.aathreadviewer.data.ThreadListResult
+import io.github.tenth151151.aathreadviewer.log.FakeUnknownErrorLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flowOf
@@ -49,7 +50,7 @@ class ThreadListViewModelTest {
         repository: FakeThreadListRepository,
         positions: FakeReadingPositionRepository = FakeReadingPositionRepository(),
     ): ThreadListViewModel {
-        val viewModel = ThreadListViewModel(boardUrl, repository, positions)
+        val viewModel = ThreadListViewModel(boardUrl, repository, positions, FakeUnknownErrorLog())
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         return viewModel
     }
@@ -1151,7 +1152,7 @@ class ThreadListViewModelTest {
     fun `集める側がいない間に保存されても、集め始めたあとに過去ログに出る`() =
         runViewModelTest {
             val repository = FakeThreadListRepository()
-            val viewModel = ThreadListViewModel(boardUrl, repository, FakeReadingPositionRepository())
+            val viewModel = ThreadListViewModel(boardUrl, repository, FakeReadingPositionRepository(), FakeUnknownErrorLog())
             val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
             advanceUntilIdle()
             repository.loads
@@ -1242,7 +1243,7 @@ class ThreadListViewModelTest {
             val repository = FakeThreadListRepository()
             val positions = FakeReadingPositionRepository()
             positions.endingBoardRecords[boardUrl] = flowOf(emptyMap())
-            val viewModel = ThreadListViewModel(boardUrl, repository, positions)
+            val viewModel = ThreadListViewModel(boardUrl, repository, positions, FakeUnknownErrorLog())
             val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
             advanceUntilIdle()
             repository.loads

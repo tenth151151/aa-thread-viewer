@@ -28,7 +28,7 @@ MVVM + UDF (単方向データフロー) で作ります。
     - 切り替え (呼び出し元のラムダを呼ぶこと) は、Composable の本体で直接呼ばず、`LaunchedEffect` の中で呼びます。本体で呼ぶと、組み直すたびに呼ばれて、同じ画面が何度もバックスタックに積まれるためです。呼び出し元のラムダは、`rememberUpdatedState` で持ちます。公式の UI events のページの例も、この形です。
     - 切り替えたあとに、戻ってきたときにまた切り替わらないようにします。ViewModel は画面のエントリーにスコープしていて、次の画面にいる間も残るので、ViewModel の UI state だけで切り替えを決めると、戻ってきたときにまた切り替わるためです。公式のページは、元の画面がバックスタックに残るときは、切り替えるかどうかを示す追加の状態を UI に持つとしています (画面の切り替えのロジックは UI の関心ごとであるため)。例では、操作を受けたときに `rememberSaveable` のフラグを true にし、フラグが true の間だけ UI state を見て切り替え、切り替える直前にフラグを false に戻しています。このフラグと上の `LaunchedEffect` は、UI state を集める `XxxScreen` に置き、状態を持たない `XxxContent` には置きません。
   - それ以外の操作 (状態を変える操作、データ層とやり取りする操作) は、ViewModel のメソッドで受けます。ただし、UI 要素の状態だけを変える操作 (開け閉めの切り替えなど) は、Composable の中で扱ってかまいません。ただし、ビジネスロジックが読んだり書いたりする UI 要素の状態を変える操作は除きます (「画面の設計」の節の、ViewModel に上げる項目。その下のスクロールの位置の項目に当たるものは、除かずに Composable の中で扱います)。
-- 知らせ (取り直しの失敗、保存できなかったことなど) は、UI state に持たせます。画面 (`XxxScreen`) の `LaunchedEffect` で Snackbar に出し、出し終えたら ViewModel のメソッドを呼んで、UI state から消してもらいます (`ThreadListScreen` の `NoticeEffects` と `ThreadListViewModel.refreshFailureShown()` と `loadFailureShown()` と `saveFailedShown()`、`ThreadScreen` の `NoticeEffects` と `ThreadViewModel.updateNoticeShown()` と `saveFailedShown()`)。「公式の推奨のうち、特に守るものは次のとおりです」の箇条書きの「ViewModel から UI にイベントを送りません」の項に沿う形です。
+- 知らせ (取り直しの失敗、保存できなかったことなど) は、UI state に持たせます。画面 (`XxxScreen`) の `LaunchedEffect` で Snackbar に出し、出し終えたら ViewModel のメソッドを呼んで、UI state から消してもらいます (`ThreadListScreen` の `NoticeEffects` と `ThreadListViewModel.refreshFailureShown()` と `loadFailureShown()` と `saveFailedShown()` と `unknownErrorShown()`、`ThreadScreen` の `NoticeEffects` と `ThreadViewModel.updateNoticeShown()` と `saveFailedShown()` と `unknownErrorShown()`)。「公式の推奨のうち、特に守るものは次のとおりです」の箇条書きの「ViewModel から UI にイベントを送りません」の項に沿う形です。
   - 出し終える前にほかの画面へ移ったときに、同じ知らせがもう一度出ることと、確かめた事実は、`.claude/rules/architecture-details.md` の「知らせ」の節にあります。
 - UI state を sealed にするか data class にするかは、画面ごとに決めます。
 - ViewModel を持つ画面は、2 つの Composable に分けます。ViewModel を受け取る画面 (例: `XxxScreen(viewModel)`) と、UI state と操作のラムダだけを受け取る、状態を持たない Composable (例: `XxxContent(uiState, onXxx)`) です。プレビューは、状態を持たない Composable で行います。Compose の UI テストは、今は書きません (テストは JVM の JUnit 4 で動かしていて、エミュレータを使う計装テスト (`androidTest`) は使わない前提のためです)。UI テストが要るときは、ユーザーに相談します。
@@ -105,16 +105,37 @@ UI 層とデータ層の 2 層で作ります。
 
 ### 例外の扱い
 
-想定した失敗だけを捕まえ、ほかの例外は捕まえずに、アプリを落とします。
+想定した失敗は、型を決めて捕まえ、理由の分かる形で画面に出します。それ以外の例外は、処理の入口で受けてログに残し、不明な問題が起きたことを画面に出して、アプリを落としません。起きた例外を集める仕組みがないので、落としても開発する側に伝わらず、原因が残ると起動のたびに落ちて利用者が何もできないためです。
 
-- 捕まえるのは、外から来る失敗 (通信、ファイル、データベース、外から来るデータの解析) として決めた、具体的な型だけです。捕まえたら、失敗の結果や UI state にして画面に出すか、知らせなくてよいと決めたことを、KDoc かコメントに書きます。
-- Repository の interface の KDoc には、失敗を何で返すか (結果の型など) と、それ以外の例外は捕まえずに投げることを書きます (interface 全体に 1 文でかまいません)。例外の型の名前まで書くのは、呼び出し側が型を見て扱うとき (約束の例外で終える形の `observeBoards()` など) と、引数の誤りで投げるとき (`ThreadRepository` の `IllegalArgumentException`) です。結果の型で返すときは、もとの例外の型を書かなくてかまいません。捕まえるのは、基本は Repository です。Flow を約束の例外で終える形にしたとき (`BoardRepository.observeBoards()`) は、集める ViewModel が、約束の型だけを捕まえ、ほかは投げ直します。
-- それ以外の例外 (コードの誤り、呼び出し側の誤りを示す `IllegalArgumentException` など) は、どの層でも捕まえず、アプリが落ちるままにします。誤りを隠さず、早く気づくためです。このアプリには、起きた例外を集める仕組みがありません。
-- アプリが保存した板の URL を `BoardUrl.parse` で読めないときは、アプリの側の誤りとして、`IllegalArgumentException` を投げて落とします (`DefaultThreadRepository` と `DefaultThreadListRepository`)。例外は、板をデータごと消すとき (`DefaultBoardRepository.deleteBoard`) で、`DeleteBoardResult.Failed` を返します。壊れた板を消す操作まで落とさないためです。
+想定した失敗は、次のとおりです。
+
+- 捕まえるのは、外から来る失敗 (通信、ファイル、データベース、外から来るデータの解析) として決めた、具体的な型だけです。捕まえるのは、基本は Repository です。捕まえたら、失敗の結果や UI state にして画面に出すか、知らせなくてよいと決めたことを、KDoc かコメントに書きます。
+- Repository の interface の KDoc には、失敗を何で返すか (結果の型など) と、それ以外の例外は捕まえずに投げることを書きます (interface 全体に 1 文でかまいません)。例外の型の名前まで書くのは、呼び出し側が型を見て扱うとき (約束の例外で終える形の `observeBoards()` など) と、引数の誤りで投げるとき (`ThreadRepository` の `IllegalArgumentException`) です。結果の型で返すときは、もとの例外の型を書かなくてかまいません。Flow を約束の例外で終える形にしたとき (`BoardRepository.observeBoards()`) は、集める ViewModel が、約束の型だけを失敗の理由にします。
 - 広く捕まえてよい相手は、ほかのアプリが実装するもの (`ContentProvider` と、それが返すストリーム) だけです。投げる型を決められないためです。データ源で、その相手への呼び出しだけを囲み、`IOException` などの約束の型に直すか、失敗にしないと決めた値にします (`ContentResolverDatSource`、`LimitedInputStream`)。ライブラリ (OkHttp、Room など) は当たらず、決めた型だけを捕まえます。ただし、`LimitedInputStream` は OkHttp の本文にも使うので、通信の本文の読み込みでも広く捕まえて `IOException` に直します。この例外は、ほかに広げません。
+
+それ以外の例外 (コードの誤り、呼び出し側の誤りを示す `IllegalArgumentException`、データベースを開く段階の `IllegalStateException` など) は、次のように扱います。
+
+- ViewModel の処理の入口 (`launch` の中の全体) と、`stateIn` の上流の、例外を投げうる処理ごとに受けます。
+  - `viewModelScope.launch` で起こす処理は、`launch` の中の全体を囲みます。Repository の呼び出しだけでなく、結果を状態に直す処理も囲みます。`launch` で Flow を集めるときは、Flow の `catch` 演算子が下流の例外を受けないので、集める処理の全体を囲みます。
+  - `stateIn` の上流 (その中で起こす `launch` を含みます) では、集める Flow は、もとの Flow に `catch` を付けて、もとの側の例外だけを受け、`catch` の中で `recoverUnknownError` を使います (`ThreadListViewModel` の `auxiliary`)。Flow の値を受けて行う処理は、1 回分ごとに `recoverUnknownError` で囲みます (`ThreadListViewModel` の過去ログの集め直し)。
+- 受けるには、`log/` の `recoverUnknownError` を使います。受けるのは `Exception` だけで、取り消しの `CancellationException` はこの関数が投げ直すので、場所ごとに書きません。
+- 受けたら、ログに残し、途中の状態 (追加中、更新中など) を戻して、「不明な問題が発生しました。」を、想定した失敗と同じ場所に出します。受けたあとの状態は、今の状態から作ります。スレッド一覧で、補助の情報の失敗を知らせない場面は、`.claude/rules/architecture-details.md` の「例外の扱い」の節にあります。
+- 主な情報 (スレッドの一覧、スレッドの本文) を読めているときは、補助の情報 (保存済みのスレッドのキー、板の記録、過去ログ、読んだ位置) の失敗で、画面全体を失敗にしません。補助の処理ごとに受け、主な情報を出して、「不明な問題が発生しました。」を知らせます。
+- 理由の enum の `Unknown` は、ViewModel が使うもので、Repository は返しません。`Result` の失敗が約束の型でないときも、同じに扱います。
+- Repository で広く受けてよいのは、呼び出し側に例外を返せない `@ApplicationScope` の処理の入口だけです。今、これに当たるのは `DefaultReadingPositionRepository.save` だけです。受けた例外は、画面には出さず、ログに残します。
+- アプリが保存した板の URL を `BoardUrl.parse` で読めないときは、アプリの側の誤りとして、Repository は `IllegalArgumentException` を投げ、ここに書いた扱いになります (`DefaultThreadRepository` と `DefaultThreadListRepository`)。板をデータごと消すとき (`DefaultBoardRepository.deleteBoard`) は、`DeleteBoardResult.Failed` を返します。
+
+ログは、`UnknownErrorLog` に渡します。
+
+- 書くのは、どの処理かを示す決まった文と、例外の型とスタックトレースです。例外のメッセージは、debug ビルドでは書き、release ビルドでは書きません (板の URL やファイルのパスが入ることがあるため)。
+- 処理を示す文に、URL、板の名前、スレッドのキー、入力した文字を入れません。
+- 想定した失敗は、残しません。
+
+取り消しと、受けられないものは、次のとおりです。
+
 - コルーチンの取り消し (`CancellationException`) は、失敗として扱いません。取り消しの例外が通りうる所を広く捕まえるときは、先に投げ直します。`runCatching` は `CancellationException` も捕まえるので、そこでは使いません。`CancellationException` は `IllegalStateException` の子なので、`IllegalStateException` を捕まえるときも同じです。`withTimeout` の時間切れの例外 (`TimeoutCancellationException`) は `CancellationException` の子なので、取り消しと同じに投げ直すと、失敗として知らされません。時間切れを失敗として扱うときは、`withTimeout` を呼んだ所で、失敗の結果に直します (`withTimeoutOrNull` を使うなど)。
-- `CoroutineExceptionHandler` や既定の例外ハンドラで、アプリを落とさずに続ける形は作りません。
-- データベースを開く段階の失敗のうち、`SQLiteException` にならないもの (`IllegalStateException` など) も、今は捕まえずに落とします。アプリを外に出す前に、見せ方を見直します。
+- `CoroutineExceptionHandler` や既定の例外ハンドラだけで受ける形は作りません。呼ばれたときにはコルーチンが終わっていて、途中の状態のまま画面が残るおそれがあるためです。
+- 画面の描画中の例外、処理の入口で囲んだ外で出る例外、`Error` は、受けられず、アプリが落ちます。
 - 根拠と確かめた事実は、`.claude/rules/architecture-details.md` の「例外の扱い」の節にあります。
 
 ## DI
@@ -150,6 +171,7 @@ Hilt と Room の版を上げたり、足したりするときの注意は、`.c
 - 機能のパッケージに、Screen、ViewModel、UiState と、画面のキー (`BoardListKey` など。Navigation 3 の `NavKey`) をまとめます。
 - Repository とデータ源は、`data/` に置きます。掲示板のファイル (dat、`SETTING.TXT`、`subject.txt`) を取得したり保存したりするデータ源と Repository も `data/` に置き、`dat/` の解析を使います。
 - `dat/` には、掲示板のファイル (dat、`SETTING.TXT`、`subject.txt`) の解析 (`Reader` から読んで `Post` などを作る、取得や保存をしないコード) だけを置きます。
+- 想定していない例外をログに残す interface と実装と、それを受ける関数は、`log/` に置きます。
 - `dat/` と `ui/theme/` は、共通として今の場所に置きます。
 - `MainActivity` と、`NavDisplay` を出す `AatvNavDisplay`、`AatvApplication`、バックスタックの操作の関数 (`BackStack.kt`) は、ルートのパッケージに置きます。
 - Hilt の Module と、qualifier (`@Dispatcher`) は、`di/` に置きます。

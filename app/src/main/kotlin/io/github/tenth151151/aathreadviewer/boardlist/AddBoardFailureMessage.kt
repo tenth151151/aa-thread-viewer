@@ -11,4 +11,5 @@ fun failureMessage(failure: AddBoardFailure): Int =
         AddBoardFailure.NotHttps -> R.string.add_board_error_not_https
         AddBoardFailure.Unreadable -> R.string.add_board_error_unreadable
         AddBoardFailure.SaveFailed -> R.string.add_board_error_save_failed
+        AddBoardFailure.Unknown -> R.string.unknown_error
     }

@@ -17,13 +17,24 @@ data class BoardListUiState(
 sealed interface BoardListState {
     data object Loading : BoardListState
 
-    /** 一覧を読めなかった。 */
-    data object LoadFailed : BoardListState
+    /** 一覧を読めなかった。[failure] は、その原因。 */
+    data class LoadFailed(
+        val failure: BoardListFailure,
+    ) : BoardListState
 
     /** 読み込めた一覧。空のこともある。 */
     data class Loaded(
         val boards: List<Board>,
     ) : BoardListState
+}
+
+/** 板の一覧を読めなかった原因。 */
+enum class BoardListFailure {
+    /** 保存した一覧を読めなかった。 */
+    Unreadable,
+
+    /** 不明な問題。想定していない例外が出た。 */
+    Unknown,
 }
 
 /** 板を足すダイアログの状態。 */
@@ -41,6 +52,9 @@ enum class AddBoardFailure {
     NotHttps,
     Unreadable,
     SaveFailed,
+
+    /** 不明な問題。想定していない例外が出た。 */
+    Unknown,
 }
 
 /** 表示名を変えるダイアログの状態。[url] の板を指す。[displayName] は、ダイアログを開いたときの表示名。 */
@@ -58,6 +72,9 @@ data class RenameBoardDialogState(
 enum class RenameBoardFailure {
     EmptyName,
     SaveFailed,
+
+    /** 不明な問題。想定していない例外が出た。 */
+    Unknown,
 }
 
 /**
@@ -78,4 +95,7 @@ enum class DeleteBoardFailure {
 
     /** 板は消したが、取得済みのデータを消せなかった。 */
     DataNotDeleted,
+
+    /** 不明な問題。想定していない例外が出た。 */
+    Unknown,
 }

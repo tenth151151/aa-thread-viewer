@@ -9,6 +9,7 @@ import io.github.tenth151151.aathreadviewer.data.ReadingPosition
 import io.github.tenth151151.aathreadviewer.data.ReadingPositionResult
 import io.github.tenth151151.aathreadviewer.data.ThreadLoadException
 import io.github.tenth151151.aathreadviewer.data.ThreadLoadFailure
+import io.github.tenth151151.aathreadviewer.log.FakeUnknownErrorLog
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -55,7 +56,7 @@ class ThreadViewModelReadingPositionTest {
         count: Int = 10,
         repository: FakeThreadRepository = FakeThreadRepository(),
     ): ThreadViewModel {
-        val viewModel = ThreadViewModel(ThreadSource.BoardThread(boardUrl, threadKey), repository, positions)
+        val viewModel = ThreadViewModel(ThreadSource.BoardThread(boardUrl, threadKey), repository, positions, FakeUnknownErrorLog())
         repository.boardThreadResult.complete(Result.success(loaded(count)))
         advanceUntilIdle()
         return viewModel
@@ -120,7 +121,8 @@ class ThreadViewModelReadingPositionTest {
         runViewModelTest {
             val repository = FakeThreadRepository()
             val positions = found(lastViewed = 3, readUpTo = 7)
-            val viewModel = ThreadViewModel(ThreadSource.LocalDat("content://example/thread.dat"), repository, positions)
+            val viewModel =
+                ThreadViewModel(ThreadSource.LocalDat("content://example/thread.dat"), repository, positions, FakeUnknownErrorLog())
             repository.result.complete(Result.success(loaded(10)))
             advanceUntilIdle()
 
@@ -365,7 +367,7 @@ class ThreadViewModelReadingPositionTest {
         runViewModelTest {
             val repository = FakeThreadRepository()
             val positions = found(lastViewed = 3, readUpTo = 7)
-            val viewModel = ThreadViewModel(ThreadSource.BoardThread(boardUrl, threadKey), repository, positions)
+            val viewModel = ThreadViewModel(ThreadSource.BoardThread(boardUrl, threadKey), repository, positions, FakeUnknownErrorLog())
             repository.boardThreadResult.complete(updateFailure)
             advanceUntilIdle()
             assertEquals(emptyList<Pair<String, String>>(), positions.requestedLoads)
@@ -384,7 +386,7 @@ class ThreadViewModelReadingPositionTest {
         runViewModelTest {
             val repository = FakeThreadRepository()
             val positions = FakeReadingPositionRepository(CompletableDeferred())
-            val viewModel = ThreadViewModel(ThreadSource.BoardThread(boardUrl, threadKey), repository, positions)
+            val viewModel = ThreadViewModel(ThreadSource.BoardThread(boardUrl, threadKey), repository, positions, FakeUnknownErrorLog())
             repository.boardThreadResult.complete(updateFailure)
             advanceUntilIdle()
 
@@ -406,7 +408,7 @@ class ThreadViewModelReadingPositionTest {
         runViewModelTest {
             val repository = FakeThreadRepository()
             val positions = unreadable()
-            val viewModel = ThreadViewModel(ThreadSource.BoardThread(boardUrl, threadKey), repository, positions)
+            val viewModel = ThreadViewModel(ThreadSource.BoardThread(boardUrl, threadKey), repository, positions, FakeUnknownErrorLog())
             repository.boardThreadResult.complete(updateFailure)
             advanceUntilIdle()
 

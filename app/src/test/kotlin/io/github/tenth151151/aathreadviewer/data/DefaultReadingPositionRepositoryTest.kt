@@ -1,6 +1,7 @@
 package io.github.tenth151151.aathreadviewer.data
 
 import androidx.sqlite.SQLiteException
+import io.github.tenth151151.aathreadviewer.log.FakeUnknownErrorLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -25,6 +26,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class DefaultReadingPositionRepositoryTest {
     private val uncaught = mutableListOf<Throwable>()
+    private val log = FakeUnknownErrorLog()
 
     private fun TestScope.repository(store: ReadingPositionStore) =
         DefaultReadingPositionRepository(
@@ -32,6 +34,7 @@ class DefaultReadingPositionRepositoryTest {
             CoroutineScope(
                 SupervisorJob() + StandardTestDispatcher(testScheduler) + CoroutineExceptionHandler { _, e -> uncaught += e },
             ),
+            log,
         )
 
     @Test
@@ -57,7 +60,8 @@ class DefaultReadingPositionRepositoryTest {
     fun `保存は、受けた値で書き、scopeのディスパッチャーが動く前の読み出しにも反映される`() =
         runTest {
             // 一度も動かさないディスパッチャーの scope にして、保存が受けた順に始まることを確かめる。
-            val repository = DefaultReadingPositionRepository(FakeReadingPositionStore(), CoroutineScope(ManualDispatcher()))
+            val repository =
+                DefaultReadingPositionRepository(FakeReadingPositionStore(), CoroutineScope(ManualDispatcher()), FakeUnknownErrorLog())
 
             repository.save(BOARD_URL, "100", ReadingPosition(3, 10))
 
@@ -132,17 +136,44 @@ class DefaultReadingPositionRepositoryTest {
         }
 
     @Test
-    fun `データベースの失敗ではない例外は、保存でも読み出しでも捕まえない`() =
+    fun `データベースの失敗ではない例外は、読み出しでは捕まえない`() =
         runTest {
             val failure = IllegalStateException("bug")
-            val repository = repository(FakeReadingPositionStore(findError = failure, saveErrors = listOf(failure)))
+            val repository = repository(FakeReadingPositionStore(findError = failure))
+
+            val loaded = runCatching { repository.load(BOARD_URL, "100") }
+
+            assertEquals(failure.message, loaded.exceptionOrNull()?.message)
+        }
+
+    @Test
+    fun `保存の想定していない例外は、ログに残すだけにして、そのあとの保存は受ける`() =
+        runTest {
+            val store = FakeReadingPositionStore(saveErrors = listOf(IllegalStateException("bug")))
+            val repository = repository(store)
 
             repository.save(BOARD_URL, "100", ReadingPosition(3, 10))
             advanceUntilIdle()
-            val loaded = runCatching { repository.load(BOARD_URL, "100") }
+            repository.save(BOARD_URL, "100", ReadingPosition(4, 11))
+            advanceUntilIdle()
 
-            assertEquals(listOf<Throwable>(failure), uncaught)
-            assertEquals(failure.message, loaded.exceptionOrNull()?.message)
+            assertEquals(emptyList<Throwable>(), uncaught)
+            assertEquals(listOf("読んだ位置の保存" to "bug"), log.messages())
+            assertEquals(ReadingPosition(4, 11), store.find(BOARD_URL, "100"))
+        }
+
+    @Test
+    fun `保存のデータベースの失敗と取り消しは、ログに残さない`() =
+        runTest {
+            val errors = listOf(SQLiteException("disk I/O error"), CancellationException("cancelled"))
+            val repository = repository(FakeReadingPositionStore(saveErrors = errors))
+
+            repository.save(BOARD_URL, "100", ReadingPosition(3, 10))
+            repository.save(BOARD_URL, "100", ReadingPosition(4, 11))
+            advanceUntilIdle()
+
+            assertEquals(emptyList<Pair<String, String?>>(), log.messages())
+            assertEquals(emptyList<Throwable>(), uncaught)
         }
 
     @Test

@@ -4,6 +4,7 @@
     <string name="board_list_menu">メニュー</string>
     <string name="board_list_menu_icon">⋮</string>
     <string name="board_list_load_failed">板の一覧を読み込めませんでした。</string>
+    <string name="board_list_retry">再試行</string>
     <string name="board_list_add">板を足す</string>
     <string name="board_list_empty">板がまだありません。板かスレッドの URL を入れて、板を足してください。</string>
     <string name="add_board_url_label">板かスレッドの URL</string>
@@ -67,6 +68,7 @@
     <string name="thread_list_past_log">過去ログ</string>
     <string name="thread_list_unread_count">未読 %1$d</string>
     <string name="thread_list_refresh_failed">取り直せませんでした。%1$s</string>
+    <string name="unknown_error">不明な問題が発生しました。</string>
 
     <string name="board_list_font_license">フォントのライセンス</string>
     <string name="font_license_title">フォントのライセンス</string>

@@ -23,6 +23,9 @@ enum class ThreadLoadFailure {
 
     /** 取り直したスレッドのレスの数が、保存した dat より減っていた。保存した dat は変えない。更新のときだけの理由。 */
     PostsDecreased,
+
+    /** 不明な問題。[ThreadRepository] は返さない。ViewModel が、想定していない例外を受けたときに使う。 */
+    Unknown,
 }
 
 /** [ThreadRepository] が、読めなかった原因を [failure] に持たせて、失敗の [Result] に入れる例外。 */

@@ -13,6 +13,7 @@ fun errorMessage(failure: ThreadLoadFailure): Int =
         ThreadLoadFailure.TooLarge -> R.string.thread_error_too_large
         ThreadLoadFailure.FetchFailed -> R.string.thread_error_fetch_failed
         ThreadLoadFailure.PostsDecreased -> R.string.thread_error_posts_decreased
+        ThreadLoadFailure.Unknown -> R.string.unknown_error
     }
 
 /** 更新できなかった原因 [failure] に対応する、画面に出す文字列のリソースの ID。 */
@@ -24,4 +25,5 @@ fun updateFailureMessage(failure: ThreadLoadFailure): Int =
         ThreadLoadFailure.TooLarge -> R.string.thread_update_error_too_large
         ThreadLoadFailure.FetchFailed -> R.string.thread_error_fetch_failed
         ThreadLoadFailure.PostsDecreased -> R.string.thread_error_posts_decreased
+        ThreadLoadFailure.Unknown -> R.string.unknown_error
     }

@@ -64,6 +64,7 @@ fun BoardListScreen(
     // dat を開く操作と、板を開く画面の切り替えは、ViewModel を通さずにそのまま渡す。
     BoardListContent(
         uiState = uiState,
+        onRetry = viewModel::retry,
         onOpenAddDialog = viewModel::openAddDialog,
         onCloseAddDialog = viewModel::closeAddDialog,
         onAddBoard = viewModel::addBoard,
@@ -84,6 +85,7 @@ fun BoardListScreen(
 @Composable
 fun BoardListContent(
     uiState: BoardListUiState,
+    onRetry: () -> Unit,
     onOpenAddDialog: () -> Unit,
     onCloseAddDialog: () -> Unit,
     onAddBoard: (String) -> Unit,
@@ -118,12 +120,8 @@ fun BoardListContent(
                     CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
                 }
 
-                BoardListState.LoadFailed -> {
-                    Text(
-                        text = stringResource(R.string.board_list_load_failed),
-                        modifier = Modifier.align(Alignment.Center).padding(horizontal = 16.dp),
-                        textAlign = TextAlign.Center,
-                    )
+                is BoardListState.LoadFailed -> {
+                    LoadFailedGuide(failure = boards.failure, onRetry = onRetry, modifier = Modifier.align(Alignment.Center))
                 }
 
                 is BoardListState.Loaded -> {
@@ -185,6 +183,24 @@ private fun OverflowMenu(
                     onOpenFontLicense()
                 },
             )
+        }
+    }
+}
+
+@Composable
+private fun LoadFailedGuide(
+    failure: BoardListFailure,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(text = stringResource(loadFailureMessage(failure)), textAlign = TextAlign.Center)
+        Button(onClick = onRetry) {
+            Text(text = stringResource(R.string.board_list_retry))
         }
     }
 }
@@ -494,6 +510,7 @@ private fun BoardListContentPreview() {
     AAThreadViewerTheme {
         BoardListContent(
             uiState = BoardListUiState(boards = BoardListState.Loaded(previewBoards)),
+            onRetry = {},
             onOpenAddDialog = {},
             onCloseAddDialog = {},
             onAddBoard = {},
@@ -516,6 +533,7 @@ private fun BoardListContentEmptyPreview() {
     AAThreadViewerTheme {
         BoardListContent(
             uiState = BoardListUiState(boards = BoardListState.Loaded(emptyList())),
+            onRetry = {},
             onOpenAddDialog = {},
             onCloseAddDialog = {},
             onAddBoard = {},
@@ -538,6 +556,7 @@ private fun BoardListContentLoadingPreview() {
     AAThreadViewerTheme {
         BoardListContent(
             uiState = BoardListUiState(),
+            onRetry = {},
             onOpenAddDialog = {},
             onCloseAddDialog = {},
             onAddBoard = {},
@@ -559,7 +578,31 @@ private fun BoardListContentLoadingPreview() {
 private fun BoardListContentLoadFailedPreview() {
     AAThreadViewerTheme {
         BoardListContent(
-            uiState = BoardListUiState(boards = BoardListState.LoadFailed),
+            uiState = BoardListUiState(boards = BoardListState.LoadFailed(BoardListFailure.Unreadable)),
+            onRetry = {},
+            onOpenAddDialog = {},
+            onCloseAddDialog = {},
+            onAddBoard = {},
+            onOpenRenameDialog = { _, _ -> },
+            onCloseRenameDialog = {},
+            onRenameBoard = {},
+            onOpenDeleteDialog = { _, _ -> },
+            onCloseDeleteDialog = {},
+            onDeleteBoard = {},
+            onOpenDat = {},
+            onOpenFontLicense = {},
+            onOpenBoard = { _, _ -> },
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun BoardListContentLoadUnknownFailedPreview() {
+    AAThreadViewerTheme {
+        BoardListContent(
+            uiState = BoardListUiState(boards = BoardListState.LoadFailed(BoardListFailure.Unknown)),
+            onRetry = {},
             onOpenAddDialog = {},
             onCloseAddDialog = {},
             onAddBoard = {},
@@ -586,6 +629,7 @@ private fun BoardListContentAddingPreview() {
                     boards = BoardListState.Loaded(previewBoards),
                     addDialog = AddBoardDialogState(isAdding = true),
                 ),
+            onRetry = {},
             onOpenAddDialog = {},
             onCloseAddDialog = {},
             onAddBoard = {},
@@ -612,6 +656,7 @@ private fun BoardListContentAddFailedPreview() {
                     boards = BoardListState.Loaded(previewBoards),
                     addDialog = AddBoardDialogState(failure = AddBoardFailure.NotHttps),
                 ),
+            onRetry = {},
             onOpenAddDialog = {},
             onCloseAddDialog = {},
             onAddBoard = {},
@@ -638,6 +683,7 @@ private fun BoardListContentRenamingPreview() {
                     boards = BoardListState.Loaded(previewBoards),
                     renameDialog = RenameBoardDialogState("https://example.com/a/", "Sample board A"),
                 ),
+            onRetry = {},
             onOpenAddDialog = {},
             onCloseAddDialog = {},
             onAddBoard = {},
@@ -669,6 +715,7 @@ private fun BoardListContentRenameFailedPreview() {
                             failure = RenameBoardFailure.SaveFailed,
                         ),
                 ),
+            onRetry = {},
             onOpenAddDialog = {},
             onCloseAddDialog = {},
             onAddBoard = {},
@@ -695,6 +742,7 @@ private fun BoardListContentRenameSavingPreview() {
                     boards = BoardListState.Loaded(previewBoards),
                     renameDialog = RenameBoardDialogState("https://example.com/a/", "Sample board A", isRenaming = true),
                 ),
+            onRetry = {},
             onOpenAddDialog = {},
             onCloseAddDialog = {},
             onAddBoard = {},
@@ -721,6 +769,7 @@ private fun BoardListContentDeletingPreview() {
                     boards = BoardListState.Loaded(previewBoards),
                     deleteDialog = DeleteBoardDialogState("https://example.com/a/", "Sample board A"),
                 ),
+            onRetry = {},
             onOpenAddDialog = {},
             onCloseAddDialog = {},
             onAddBoard = {},
@@ -747,6 +796,7 @@ private fun BoardListContentDeleteInProgressPreview() {
                     boards = BoardListState.Loaded(previewBoards),
                     deleteDialog = DeleteBoardDialogState("https://example.com/a/", "Sample board A", isDeleting = true),
                 ),
+            onRetry = {},
             onOpenAddDialog = {},
             onCloseAddDialog = {},
             onAddBoard = {},
@@ -773,6 +823,7 @@ private fun BoardListContentDeleteFailedPreview() {
                     boards = BoardListState.Loaded(previewBoards),
                     deleteDialog = DeleteBoardDialogState("https://example.com/a/", "Sample board A", failure = DeleteBoardFailure.Failed),
                 ),
+            onRetry = {},
             onOpenAddDialog = {},
             onCloseAddDialog = {},
             onAddBoard = {},
@@ -804,6 +855,7 @@ private fun BoardListContentDataNotDeletedPreview() {
                             failure = DeleteBoardFailure.DataNotDeleted,
                         ),
                 ),
+            onRetry = {},
             onOpenAddDialog = {},
             onCloseAddDialog = {},
             onAddBoard = {},
@@ -836,6 +888,7 @@ private fun BoardListContentRenamingLongTextPreview() {
                     boards = BoardListState.Loaded(previewBoards),
                     renameDialog = RenameBoardDialogState(PREVIEW_LONG_URL, PREVIEW_LONG_DISPLAY_NAME),
                 ),
+            onRetry = {},
             onOpenAddDialog = {},
             onCloseAddDialog = {},
             onAddBoard = {},
@@ -862,6 +915,7 @@ private fun BoardListContentDeletingLongTextPreview() {
                     boards = BoardListState.Loaded(previewBoards),
                     deleteDialog = DeleteBoardDialogState(PREVIEW_LONG_URL, PREVIEW_LONG_DISPLAY_NAME),
                 ),
+            onRetry = {},
             onOpenAddDialog = {},
             onCloseAddDialog = {},
             onAddBoard = {},

@@ -9,4 +9,5 @@ fun deleteFailureMessage(failure: DeleteBoardFailure): Int =
     when (failure) {
         DeleteBoardFailure.Failed -> R.string.delete_board_error_failed
         DeleteBoardFailure.DataNotDeleted -> R.string.delete_board_error_data_not_deleted
+        DeleteBoardFailure.Unknown -> R.string.unknown_error
     }
