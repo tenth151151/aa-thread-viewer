@@ -50,7 +50,8 @@ fun FontLicenseContent(
         modifier = modifier,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
-            TopAppBar(title = { Text(text = stringResource(R.string.font_license_title)) })
+            // 縦の余白を足す理由は、BoardListContent の TopAppBar のコメントと同じ。
+            TopAppBar(title = { Text(text = stringResource(R.string.font_license_title), modifier = Modifier.padding(vertical = 8.dp)) })
         },
     ) { innerPadding ->
         // 下の余白は、最後の行がナビゲーションバーの裏まで描かれるよう、一覧の contentPadding に渡す。

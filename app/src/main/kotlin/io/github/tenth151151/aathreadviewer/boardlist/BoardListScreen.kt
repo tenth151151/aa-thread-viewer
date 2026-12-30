@@ -104,7 +104,9 @@ fun BoardListContent(
         modifier = modifier,
         topBar = {
             TopAppBar(
-                title = { Text(text = stringResource(R.string.app_name)) },
+                // material3 1.5.0 の TopAppBar の、ステータスバーの分を除いた高さは、expandedHeight (既定 64dp) とタイトルの高さの大きいほうになる。
+                // タイトルのほうが高いと縦の余白が 0 になり、文字を大きくするとステータスバーに寄るので、余白を足す。
+                title = { Text(text = stringResource(R.string.app_name), modifier = Modifier.padding(vertical = 8.dp)) },
                 actions = { OverflowMenu(onOpenDat = onOpenDat, onOpenFontLicense = onOpenFontLicense) },
             )
         },
