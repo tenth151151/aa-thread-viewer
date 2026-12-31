@@ -418,7 +418,7 @@ private fun PostList(
     // 切り替えたレスの番号は、LazyColumn の外に持つ。理由は ReadablePostItem のコメントを見る。
     var toggledNumbers by rememberSaveable(stateSaver = toggledPostsSaver) { mutableStateOf(emptySet<Int>()) }
     // 区切り線の分の余白は、線の有無によらず、どのレスの項目の上にも同じ高さで取る。線が変わっても、項目の数と高さを変えないためである。
-    // 詳細は `.claude/rules/architecture-details.md` の「スレッドの読んだ位置」の節にある。
+    // 決まりは `.claude/rules/architecture-ui.md` の「スレッドの読んだ位置」の節にある。
     val density = LocalDensity.current
     val labelHeight = if (hasSeparator) unreadLabelHeight() else 0.dp
     val separatorSpace = separatorSpace(hasSeparator = hasSeparator, labelHeight = labelHeight)
