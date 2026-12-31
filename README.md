@@ -17,7 +17,7 @@ bash bin/check-direct-logging.sh
 ./gradlew spotlessApply
 ```
 
-検査のスクリプトを名前で並べた場所 (pre-push のフック、「CI と同じ確認」のコードブロック、スキルとルールの説明など) の並びが、CI の並びとそろっているかは、CI だけが `bin/check-script-lists.sh` で調べます。手元で動かすときは、`bash bin/check-script-lists.sh` を実行します。
+検査のスクリプトを名前で並べた場所 (pre-push のフック、「CI と同じ確認」のコードブロック、スキルとドキュメントの説明など) の並びが、CI の並びとそろっているかは、CI だけが `bin/check-script-lists.sh` で調べます。手元で動かすときは、`bash bin/check-script-lists.sh` を実行します。
 
 git の pre-push のフック (`.githooks/pre-push`) が、全角の丸括弧の検査と Windows のスクリプトの文字コードの検査とスキルの引数の置き換えの検査と見出しや項目を指す参照の検査とログの直接の出力の検査を、push の前に動かします。スキルの引数の置き換えの検査 (`bin/check-skill-arg-placeholders.sh`) は、`.claude/skills/` の `SKILL.md` に、ドルの記号に数字や `ARGUMENTS` が続く書き方がないかを調べます。スキルを引数つきで呼ぶと、その書き方は渡した引数の語に置き換わり、シェルや awk のコマンドが壊れるためです。見出しや項目を指す参照の検査 (`bin/check-section-refs.sh`) は、「の節」や「の項」を付けて名前で指した参照が、指す先の見出しや項目にあるかを調べます。書き方は、`.claude/rules/writing-style.md` の「見出しと項目を指す書き方」の節にあります。ログの直接の出力の検査 (`bin/check-direct-logging.sh`) は、`app/src/` のテスト以外の Kotlin と Java のコードに、`android.util.Log`、`print`、`println`、`System.out`、`System.err`、`printStackTrace` がないかを調べます。決まりは、`.claude/rules/architecture.md` の「ログ」の節にあります。pre-push のフックは、作業ツリーがクリーンで、push するものが `HEAD` のコミットと同じときだけ動かし、見つかったときと、検査が失敗したときは push を止めます。一致しないとき (未コミットの変更や未追跡のファイルがあるとき、`HEAD` でないブランチや注釈つきのタグを push するとき) は、検査を飛ばして push を通し、警告を出します。そのときも、main を対象にした PR では CI が同じ検査をします。ブランチの削除の push は検査しません。フックは `core.hooksPath` が `.githooks` のときに動きます。コンテナでは `.devcontainer/bin/post-create.sh` が設定します。ホストで clone したときは、リポジトリのフォルダで `git config core.hooksPath .githooks` を実行します。Windows のホストで動くかは確かめていません。どうしても push したいときは、`git push --no-verify` でフックを飛ばせますが、main を対象にした PR では、CI で同じ検査が動きます。
 
@@ -112,7 +112,7 @@ claude plugin update mattpocock-skills@mattpocock --scope project
 - `--scope project` の `install` は `.claude/settings.json` のキーの順番を変え、`marketplace add` は順番に加えて `autoUpdate: false` を消すことがあります。手で実行したあとは、`git diff .claude/settings.json` で差分を確かめ、差分がこれらのコマンドによるものだけなら、`git restore .claude/settings.json` で戻します。`settings.json` にまだコミットしていない自分の変更があるときは、`git restore` で消えてしまうので、先に退避してください。スクリプトは、実行の前後で内容を戻しています。
 - フォルダを最初に開いたときは、信頼のダイアログを承認します。承認しないと、マーケットプレイスの設定は読まれません。
 - インストールしていないとき (スクリプトが失敗したときなど) は、起動しただけではスキルが出ません。`/reload-plugins` を実行するか、上のコマンドで入れてから開き直します。
-- 固定する版と入れ方、使うスキルと使わないスキル、Issue の書き方などの決まりは、`.claude/rules/upstream-skills.md` にあります。
+- 固定する版と入れ方の決まりは `.claude/rules/upstream-plugin.md` に、使うスキルと使わないスキル、Issue の書き方などの決まりは `.claude/rules/upstream-skills.md` にあります。
 
 ### git worktree
 

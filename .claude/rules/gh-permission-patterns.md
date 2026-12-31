@@ -6,7 +6,22 @@ paths:
 
 # gh の ask と deny のパターン
 
-`.claude/settings.json` の gh の `ask` と `deny` のパターンを足したり外したりするときの決まりです。
+`.claude/settings.json` の gh の `ask` と `deny` が止めるものと、パターンを足したり外したりするときの決まりです。
+
+## `ask` と `deny` が止めるもの
+
+- 次の書き込みと、リポジトリを指定する `gh -R` と `gh --repo` は、`.claude/settings.json` の `ask` でも止まります。supervisor が文面の確認を取ったあとでも (確認の決まりは `.claude/rules/upstream-skills.md` の「Issue」の節)、毎回ユーザーの許可が要ります。対象は次のとおりです。
+  - Issue: `gh issue create` (別名の `gh issue new` も止めます)、`comment`、`delete`、`transfer`、`lock`、`unlock`、`pin`、`unpin`、`develop`。作成とコメントを残すのは、リポジトリが公開で、消しても通知が残るためと、外から来た文章に仕込まれた指示で書き込まされるのを止めるためです。
+  - PR: `gh pr comment`、`close`、`reopen`、`review`。`gh pr review` の承認 (`--approve` と `-a`。`-ab` のように短いフラグに続けて書く形も) は、deny が先に止めます。
+  - ラベル: `gh label create`、`edit`、`delete`。
+  - リポジトリの指定: `-R` と `--repo` を含む `gh` の呼び出し (`gh *-R*`、`gh *--repo*`)。gh はサブコマンドの後ろ (`gh issue edit 5 -R owner/repo`) でも、値を間を空けずに付ける形 (`-Rowner/repo`) でも受け付けるので、位置によらず当たる書き方にしています。別のリポジトリを指す呼び出しは、上の一覧の形に当たらないことがあるため、まとめて止めます。
+- `gh issue edit`、`close`、`reopen` と `gh pr edit` は、基本的に `ask` に入れません。
+  - ラベル、状態、関係の変更は、元に戻せます。
+  - 本文やタイトルの編集は、履歴が公開で残り、元に戻しても消えません。それでも、supervisor が先に文面の確認を取るので、確認が 2 重になるのを避けるために、`ask` に入れません。
+  - 次の使い方だけは、`ask` で止めます。公開のコメントが付く `close` と `reopen` の `-c` と `--comment`、担当者に `@copilot` を指定する `gh issue edit` と `gh pr edit` (Copilot のエージェントが動き出すため)、PR のマージ先を変える `gh pr edit` の `--base` と `-B` です。
+- Issue と PR 以外の gh の書き込み (リポジトリの設定、secret、release、workflow、拡張、認証など) も、`.claude/settings.json` の `ask` と `deny` で止めています。この一覧は、パターンで止める最後の柵で、すべてを網羅してはいません。
+
+## パターンを足したり外したりするとき
 
 - gh の `ask` と `deny` のパターンを足したり外したりするときは、そのコマンドの `gh <cmd> --help` を読み、次を確かめます。パターンは文字列で照合されるので、別名、引数なしの形、フラグの形は、それぞれ書かないと止まらないためです。
   - 親コマンドとサブコマンドの別名 (ALIASES)。別名の形も、元の形と同じ扱いで書きます (例: `gh issue new`、`gh ext`、`gh cs`)。

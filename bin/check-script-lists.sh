@@ -14,7 +14,7 @@
 #   - .claude/skills/pre-pr-check/SKILL.md の手順 1 の最初のコードブロック (コマンドの並び)。
 #   - .claude/skills/tdd/SKILL.md の「コミットの前に」の最初のコードブロック (コマンドの並び)。
 #   - .claude/skills/tdd/SKILL.md の「- コミットの前:」の行 (文の中の並び)。
-#   - .claude/rules/writing-style.md の「- pre-push のフックは、」の行 (文の中の並び)。
+#   - docs/text-checks.md の「- pre-push のフックは、」の行 (文の中の並び)。
 #   比べる単位は、ブロックか行である。ファイル全体に名前があるかどうかでは比べない。
 #   目印は、行の書き出しの文字列で探す。行番号では探さない。
 #   コマンドの並び (コードブロック) では、「bash bin/」で始まる行を、すべて名前として取り出す。
@@ -225,7 +225,7 @@ check_place "README.md" block-in "# CI と同じ確認をする" "「CI と同�
 check_place ".claude/skills/pre-pr-check/SKILL.md" block-after "## 1. 状態を確認する" "手順 1 のコードブロック"
 check_place ".claude/skills/tdd/SKILL.md" block-after "## コミットの前に" "「コミットの前に」のコードブロック"
 check_place ".claude/skills/tdd/SKILL.md" line "- コミットの前:" "「コミットの前:」の行"
-check_place ".claude/rules/writing-style.md" line '- pre-push のフックは、`core.hooksPath` が' "「pre-push のフックは、」の行"
+check_place "docs/text-checks.md" line '- pre-push のフックは、`core.hooksPath` が' "「pre-push のフックは、」の行"
 
 if [ "$mismatch" -ne 0 ]; then
   echo "$prefix 検査の並びは、$ci_rel の run の行を正として、順番までそろえます。" >&2

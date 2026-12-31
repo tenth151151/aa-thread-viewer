@@ -66,12 +66,12 @@ jobs:
 
       # 検査のステップ (run: bash bin/<名前>.sh) を足したり外したりするときは、手元で同じ検査を並べている次の場所もそろえる。
       #   .githooks/pre-push、.devcontainer/bin/post-create.sh のフックの説明、
-      #   .claude/rules/writing-style.md の pre-push のフックの説明、README.md の「CI と同じ確認」、
+      #   docs/text-checks.md の pre-push のフックの説明、README.md の「CI と同じ確認」、
       #   .claude/skills/pre-pr-check/SKILL.md の手順 1、.claude/skills/tdd/SKILL.md
       # 「Check script lists」のステップは、手元のフックなどに並べない。
       # bin/check-script-lists.sh が、上の場所のうち .devcontainer/bin/post-create.sh のフックの説明を除く、次の場所の名前の並びを、
       # このファイルの run: bash bin/<名前>.sh の行 (check-script-lists.sh を除く) と順番まで比べる。
-      #   .githooks/pre-push の 2 行、.claude/rules/writing-style.md の 1 行、README.md の「CI と同じ確認」のコードブロック、
+      #   .githooks/pre-push の 2 行、docs/text-checks.md の 1 行、README.md の「CI と同じ確認」のコードブロック、
       #   .claude/skills/pre-pr-check/SKILL.md の手順 1 のコードブロック、.claude/skills/tdd/SKILL.md のコードブロックと 1 行。
       # このファイルの、コメントでない行のうち bin/ のあとに英数字と _ と - だけの <名前> と .sh が続き、その直後が行末か、英数字と _ と - 以外の文字であるものを含む行は、
       # run: bash bin/<名前>.sh だけの 1 行にする (複数行の run や、&& でつないだ行、引数つきの行にしない)。
