@@ -33,7 +33,9 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class DataModule {
+    // 同じスレッドの dat の取得と更新の順番を Repository のインスタンスの中の鍵で保つので、アプリで 1 つにする。
     @Binds
+    @Singleton
     abstract fun bindsThreadRepository(repository: DefaultThreadRepository): ThreadRepository
 
     @Binds

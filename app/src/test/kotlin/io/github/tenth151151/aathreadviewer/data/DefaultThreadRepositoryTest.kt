@@ -6,6 +6,7 @@ import io.github.tenth151151.aathreadviewer.data.source.file.BoardFileStore
 import io.github.tenth151151.aathreadviewer.data.source.file.DatSource
 import io.github.tenth151151.aathreadviewer.data.source.file.FakeBoardFileStore
 import io.github.tenth151151.aathreadviewer.data.source.file.FakeDatSource
+import io.github.tenth151151.aathreadviewer.data.source.network.FakeGatedHttpSource
 import io.github.tenth151151.aathreadviewer.data.source.network.FakeHttpSource
 import io.github.tenth151151.aathreadviewer.data.source.network.FakeRangedResponse
 import io.github.tenth151151.aathreadviewer.data.source.network.HttpSource
@@ -790,5 +791,300 @@ class DefaultThreadRepositoryTest {
                     .getOrThrow()
                     .thread.title,
             )
+        }
+
+    // ---- 同じスレッドの取得と更新が重なるとき ----
+
+    @Test
+    fun `初めての取得が2つ重なると、取りに行くのは1回で、両方が同じスレッドを返す`() =
+        runTest {
+            val http = FakeGatedHttpSource(FakeHttpSource(oneLine), FakeHttpSource(oneLine))
+            val repository = boardRepository(http)
+
+            val first = async { repository.loadBoardThread(boardUrl, threadKey) }
+            val second = async { repository.loadBoardThread(boardUrl, threadKey) }
+            advanceUntilIdle()
+            http.gates.forEach { it.complete(Unit) }
+
+            assertEquals(first.await().getOrThrow(), second.await().getOrThrow())
+            assertEquals(1, http.calls)
+        }
+
+    @Test
+    fun `初めての取得の途中の更新は、取得が終わるまで待ってから、差分を取る`() =
+        runTest {
+            val store = FakeBoardFileStore()
+            val http =
+                FakeGatedHttpSource(
+                    FakeHttpSource(oneLine),
+                    FakeHttpSource(ranged = FakeRangedResponse(oneLine + newLine, contentRangeStart = 0)),
+                )
+            val repository = boardRepository(http, store)
+
+            val loading = async { repository.loadBoardThread(boardUrl, threadKey) }
+            advanceUntilIdle()
+            val readsWhileFetching = store.datReads.size
+            val updating = async { repository.updateBoardThread(boardUrl, threadKey) }
+            advanceUntilIdle()
+
+            assertEquals(1, http.calls)
+            assertEquals(readsWhileFetching, store.datReads.size)
+
+            http.gates.forEach { it.complete(Unit) }
+
+            assertEquals(
+                1,
+                loading
+                    .await()
+                    .getOrThrow()
+                    .thread.posts.size,
+            )
+            assertEquals(
+                2,
+                updating
+                    .await()
+                    .getOrThrow()
+                    .thread.posts.size,
+            )
+            assertEquals(listOf(0L), http.requestedFroms)
+        }
+
+    @Test
+    fun `更新が2つ重なると順に行い、後の更新は、先の更新が保存したdatの続きから取る`() =
+        runTest {
+            val saved = datOfSize(5000)
+            val updated = saved + newLine
+            val firstStart = saved.size - 1024
+            val secondStart = updated.size - 1024
+            val store = FakeBoardFileStore().apply { saveBeforehand(saved) }
+            val http =
+                FakeGatedHttpSource(
+                    FakeHttpSource(
+                        ranged = FakeRangedResponse(updated.copyOfRange(firstStart, updated.size), contentRangeStart = firstStart.toLong()),
+                    ),
+                    FakeHttpSource(
+                        ranged =
+                            FakeRangedResponse(
+                                updated.copyOfRange(secondStart, updated.size) + newLine,
+                                contentRangeStart = secondStart.toLong(),
+                            ),
+                    ),
+                )
+            val repository = boardRepository(http, store)
+
+            val first = async { repository.updateBoardThread(boardUrl, threadKey) }
+            val second = async { repository.updateBoardThread(boardUrl, threadKey) }
+            advanceUntilIdle()
+
+            assertEquals(1, http.calls)
+
+            http.gates.forEach { it.complete(Unit) }
+
+            assertTrue(first.await().isSuccess)
+            assertTrue(second.await().isSuccess)
+            assertEquals(listOf(firstStart.toLong(), secondStart.toLong()), http.requestedFroms)
+            assertArrayEquals(updated + newLine, store.savedDats.getValue(directoryName).getValue(threadKey))
+        }
+
+    @Test
+    fun `更新の途中に保存済みのスレッドを開くと、更新を待たずに保存したdatを返す`() =
+        runTest {
+            val store = FakeBoardFileStore().apply { saveBeforehand(oneLine) }
+            val http = FakeGatedHttpSource(FakeHttpSource(ranged = FakeRangedResponse(oneLine + newLine, contentRangeStart = 0)))
+            val repository = boardRepository(http, store)
+
+            val updating = async { repository.updateBoardThread(boardUrl, threadKey) }
+            advanceUntilIdle()
+            val loading = async { repository.loadBoardThread(boardUrl, threadKey) }
+            advanceUntilIdle()
+
+            // 更新を進めると、待っていた場合も完了するので、進める前に完了したかを控える。
+            val loadedWhileUpdating = loading.isCompleted
+            http.gates.forEach { it.complete(Unit) }
+            assertTrue(loadedWhileUpdating)
+            assertEquals(
+                1,
+                loading
+                    .await()
+                    .getOrThrow()
+                    .thread.posts.size,
+            )
+            assertEquals(
+                2,
+                updating
+                    .await()
+                    .getOrThrow()
+                    .thread.posts.size,
+            )
+        }
+
+    @Test
+    fun `使い終わった鍵は残らない`() =
+        runTest {
+            val http =
+                FakeGatedHttpSource(
+                    FakeHttpSource(oneLine),
+                    FakeHttpSource(ranged = FakeRangedResponse(oneLine, contentRangeStart = 0)),
+                )
+            val repository = boardRepository(http)
+
+            val first = async { repository.loadBoardThread(boardUrl, threadKey) }
+            val second = async { repository.updateBoardThread(boardUrl, threadKey) }
+            advanceUntilIdle()
+            http.gates.forEach { it.complete(Unit) }
+            assertTrue(first.await().isSuccess)
+            assertTrue(second.await().isSuccess)
+
+            assertEquals(0, repository.datLocks.size)
+        }
+
+    @Test
+    fun `先の側が終わって待っていた側が動いている間に来た呼び出しも、同じ鍵で待つ`() =
+        runTest {
+            val http =
+                FakeGatedHttpSource(
+                    FakeHttpSource(error = IOException("つながりません")),
+                    FakeHttpSource(oneLine),
+                    FakeHttpSource(oneLine),
+                )
+            val repository = boardRepository(http)
+
+            val first = async { repository.loadBoardThread(boardUrl, threadKey) }
+            val second = async { repository.loadBoardThread(boardUrl, threadKey) }
+            advanceUntilIdle()
+            http.gates[0].complete(Unit)
+            advanceUntilIdle()
+            val third = async { repository.loadBoardThread(boardUrl, threadKey) }
+            advanceUntilIdle()
+
+            assertEquals(2, http.calls)
+
+            http.gates.forEach { it.complete(Unit) }
+            assertTrue(first.await().isFailure)
+            assertTrue(second.await().isSuccess)
+            assertTrue(third.await().isSuccess)
+            assertEquals(2, http.calls)
+            assertEquals(0, repository.datLocks.size)
+        }
+
+    @Test
+    fun `引数の誤りで投げたあとも、鍵が残らない`() =
+        runTest {
+            val repository = boardRepository()
+
+            val thrown = runCatching { repository.updateBoardThread(boardUrl, "../x") }.exceptionOrNull()
+
+            assertTrue(thrown is IllegalArgumentException)
+            assertEquals(0, repository.datLocks.size)
+        }
+
+    @Test
+    fun `先の取得が失敗すると、待っていた側が自分で取りに行く`() =
+        runTest {
+            val http = FakeGatedHttpSource(FakeHttpSource(error = IOException("つながりません")), FakeHttpSource(oneLine))
+            val repository = boardRepository(http)
+
+            val first = async { repository.loadBoardThread(boardUrl, threadKey) }
+            val second = async { repository.loadBoardThread(boardUrl, threadKey) }
+            advanceUntilIdle()
+            http.gates.forEach { it.complete(Unit) }
+
+            assertTrue(first.await().isFailure)
+            assertEquals(
+                "t",
+                second
+                    .await()
+                    .getOrThrow()
+                    .thread.title,
+            )
+            assertEquals(2, http.calls)
+        }
+
+    @Test
+    fun `先の側が取り消されると、取得も取り消し、待っていた側が自分で取りに行く`() =
+        runTest {
+            val http = FakeGatedHttpSource(FakeHttpSource(oneLine), FakeHttpSource(oneLine))
+            val repository = boardRepository(http)
+
+            val first = async { repository.loadBoardThread(boardUrl, threadKey) }
+            val second = async { repository.loadBoardThread(boardUrl, threadKey) }
+            advanceUntilIdle()
+            first.cancel()
+            advanceUntilIdle()
+
+            // 1 回目の呼び出しは開けないまま、2 回目だけを進める。
+            assertEquals(2, http.calls)
+            http.gates[1].complete(Unit)
+
+            assertTrue(second.await().isSuccess)
+            assertTrue(first.isCancelled)
+            assertEquals(0, repository.datLocks.size)
+        }
+
+    @Test
+    fun `先の側が保存できないと、待っていた側が自分で取りに行く`() =
+        runTest {
+            val store = FakeBoardFileStore(datSaveError = IOException("保存できません"))
+            val http = FakeGatedHttpSource(FakeHttpSource(oneLine), FakeHttpSource(oneLine))
+            val repository = boardRepository(http, store)
+
+            val first = async { repository.loadBoardThread(boardUrl, threadKey) }
+            val second = async { repository.loadBoardThread(boardUrl, threadKey) }
+            advanceUntilIdle()
+            http.gates.forEach { it.complete(Unit) }
+
+            assertTrue(first.await().getOrThrow().saveFailed)
+            assertTrue(second.await().getOrThrow().saveFailed)
+            assertEquals(2, http.calls)
+        }
+
+    @Test
+    fun `待っている側を取り消しても、先の側は最後まで動き、次の呼び出しも動く`() =
+        runTest {
+            val http =
+                FakeGatedHttpSource(
+                    FakeHttpSource(oneLine),
+                    FakeHttpSource(ranged = FakeRangedResponse(oneLine + newLine, contentRangeStart = 0)),
+                )
+            val repository = boardRepository(http)
+
+            val first = async { repository.loadBoardThread(boardUrl, threadKey) }
+            val waiting = async { repository.updateBoardThread(boardUrl, threadKey) }
+            advanceUntilIdle()
+            waiting.cancel()
+            advanceUntilIdle()
+
+            assertTrue(waiting.isCompleted)
+            assertEquals(1, http.calls)
+
+            http.gates.forEach { it.complete(Unit) }
+            assertTrue(first.await().isSuccess)
+            assertEquals(
+                2,
+                repository
+                    .updateBoardThread(boardUrl, threadKey)
+                    .getOrThrow()
+                    .thread.posts.size,
+            )
+            assertEquals(0, repository.datLocks.size)
+        }
+
+    @Test
+    fun `別のスレッドと、別の板の同じキーは、先の取得を待たない`() =
+        runTest {
+            val http = FakeGatedHttpSource(FakeHttpSource(oneLine), FakeHttpSource(oneLine), FakeHttpSource(oneLine))
+            val repository = boardRepository(http)
+
+            val first = async { repository.loadBoardThread(boardUrl, threadKey) }
+            val otherThread = async { repository.loadBoardThread(boardUrl, "1700000002") }
+            val otherBoard = async { repository.loadBoardThread("https://example.com/other/", threadKey) }
+            advanceUntilIdle()
+
+            assertEquals(3, http.calls)
+
+            http.gates.forEach { it.complete(Unit) }
+            assertTrue(first.await().isSuccess)
+            assertTrue(otherThread.await().isSuccess)
+            assertTrue(otherBoard.await().isSuccess)
         }
 }
