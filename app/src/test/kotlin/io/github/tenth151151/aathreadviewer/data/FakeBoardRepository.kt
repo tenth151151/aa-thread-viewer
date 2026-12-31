@@ -1,6 +1,7 @@
 package io.github.tenth151151.aathreadviewer.data
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.map
@@ -8,6 +9,7 @@ import kotlinx.coroutines.flow.map
 /**
  * [emitBoards] で出した一覧を、そのまま出す Repository。出すまでは何も出さない。
  * [failBoards] を呼ぶと、一覧の Flow が、渡した例外で終わる。
+ * [resetBoards] を呼ぶと、次に集め始めた側には、次に出すまで何も出さない。
  * [addBoard]、[renameBoard]、[deleteBoard] は、[addResult]、[renameResult]、[deleteResult] が完了するまで待ってから、その結果を返す。
  * 呼ばれた引数は、[addedInputs]、[renamed]、[deleted] に残す。
  */
@@ -34,6 +36,11 @@ class FakeBoardRepository(
 
     fun failBoards(cause: Throwable) {
         check(boards.tryEmit(Result.failure(cause)))
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun resetBoards() {
+        boards.resetReplayCache()
     }
 
     override fun observeBoards(): Flow<List<Board>> = boards.map { it.getOrThrow() }

@@ -12,9 +12,14 @@ import io.github.tenth151151.aathreadviewer.data.RenameBoardResult
 import io.github.tenth151151.aathreadviewer.log.UnknownErrorLog
 import io.github.tenth151151.aathreadviewer.log.recoverUnknownError
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -28,38 +33,48 @@ class BoardListViewModel
         private val errorLog: UnknownErrorLog,
     ) : ViewModel() {
         private val _uiState = MutableStateFlow(restoreUiState())
-        val uiState: StateFlow<BoardListUiState> = _uiState.asStateFlow()
 
-        init {
-            collectBoards()
-        }
+        // 一覧を集め直すきっかけ。[retry] のたびに増やす。
+        private val loadRequests = MutableStateFlow(0)
+
+        /**
+         * 集める側がいる間だけ、板の一覧を集める。いなくなって 5 秒を超えたあとに集め始めたときは、前の状態を出したまま読み直す。
+         * 最初に集め始める前と、集める側がいなくなって 5 秒を超えたあとの操作の結果は、集め始めるまで `value` に出ない。
+         * 戻したダイアログは、集める前の `value` にも出る。
+         */
+        val uiState: StateFlow<BoardListUiState> =
+            channelFlow {
+                launch { loadRequests.collectLatest { collectBoards() } }
+                _uiState.collect { send(it) }
+            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), _uiState.value)
 
         /**
          * 読めなかった板の一覧を、読み込み中にしてから集め直す。読めなかった状態のときだけ受ける。
-         * 読み込み中にするのを先にするので、続けて呼んでも、集める処理は 1 つだけになる。
+         * 先に読み込み中にするのは、続けて呼ばれた 2 回目を断るため。
+         * 集める側がいないときは、次に集め始めたときに読む。
          */
         fun retry() {
             if (_uiState.value.boards !is BoardListState.LoadFailed) return
             _uiState.update { it.copy(boards = BoardListState.Loading) }
-            collectBoards()
+            loadRequests.update { it + 1 }
         }
 
-        private fun collectBoards() {
-            viewModelScope.launch {
-                errorLog.recoverUnknownError(
-                    "板の一覧の読み込み",
-                    onUnknownError = { showBoards(BoardListState.LoadFailed(BoardListFailure.Unknown)) },
-                ) {
-                    repository
-                        .observeBoards()
-                        // 一覧を読めなかったことを示す、約束の型だけを捕まえ、ほかは投げる。投げた例外は、外側で受けて不明な問題にする。
-                        // catch 演算子は下流の例外を受けないので、外側は集める処理の全体を囲む。
-                        .catch { cause ->
-                            if (cause !is BoardListLoadException) throw cause
-                            showBoards(BoardListState.LoadFailed(BoardListFailure.Unreadable))
-                        }.collect { showBoards(BoardListState.Loaded(it)) }
-                }
-            }
+        // 一覧の Flow を集める。catch 演算子で、もとの側の例外だけを受ける。observeBoards の呼び出しが投げた例外も受けるよう、flow で包む。
+        // 一覧を読めなかったことを示す約束の型のほかは、不明な問題にする。取り消しと Error は、そのまま投げる。
+        private suspend fun collectBoards() {
+            flow { emitAll(repository.observeBoards()) }
+                .catch { cause ->
+                    val failure =
+                        if (cause is BoardListLoadException) {
+                            BoardListFailure.Unreadable
+                        } else {
+                            errorLog.recoverUnknownError(
+                                "板の一覧の読み込み",
+                                onUnknownError = { BoardListFailure.Unknown },
+                            ) { throw cause }
+                        }
+                    showBoards(BoardListState.LoadFailed(failure))
+                }.collect { showBoards(BoardListState.Loaded(it)) }
         }
 
         private fun showBoards(boards: BoardListState) {
