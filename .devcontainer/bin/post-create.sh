@@ -109,7 +109,7 @@ log "インストールが完了しました。バージョン: $(claude --versi
 #   記録は ~/.claude (ボリューム) に残る。
 #   ※ スクリプトの中では、版を下の UPSTREAM_SKILLS_REF の 1 か所だけに書く。
 #     .claude/settings.json の extraKnownMarketplaces の ref と同じ値にする。
-#     版を上げるときは、ここも直す (.claude/rules/upstream-skills.md)。
+#     版を上げるときは、ここも直す (.claude/rules/upstream-plugin.md)。
 # -------------------------------------------------------------
 readonly UPSTREAM_SKILLS_REF="v1.3.2"
 # marketplace add は git clone を使うので、ネットワークが不安定だと止まったまま進まないおそれがある。
