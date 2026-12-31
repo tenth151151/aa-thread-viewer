@@ -8,7 +8,10 @@
 # 使い方:
 #   bin/check-fullwidth-parens-changed.sh
 #   カレントディレクトリが属する git のリポジトリ (別の worktree を含む) を調べる。
-#   フックの入力 (JSON) が標準入力にあり、jq が使えるときは、その cwd を使う。
+#   フックの入力 (JSON) が標準入力にあり、jq が使えるときは、最初の 1 件の cwd を使う。
+#   改行で終わる 1 件が届けば、標準入力が閉じるのを待たない。
+#   timeout コマンドがあるときは、入力の読み取りを 5 秒で打ち切る。改行で終わらない入力のまま閉じられないときや、
+#   何も届かないまま開いているときは、打ち切ってカレントディレクトリを使う。timeout コマンドがないときは、上限なしで読む。
 #
 # 終了コード:
 #   0  全角の丸括弧は見つからなかった。変わったファイルがないときや、
@@ -43,7 +46,12 @@ here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 # フックの入力から cwd を取る。標準入力が端末のとき、jq がないとき、cwd がないときは、カレントディレクトリを使う。
 dir="$PWD"
 if [ ! -t 0 ] && command -v jq >/dev/null 2>&1; then
-  cwd="$(jq -r '.cwd // empty' 2>/dev/null || true)"
+  # input で最初の 1 件だけを読む。入力の終わりまで読むと、閉じられないときに、届いた cwd を使えないため。
+  if command -v timeout >/dev/null 2>&1; then
+    cwd="$(timeout 5 jq -rn 'input | .cwd // empty' 2>/dev/null || true)"
+  else
+    cwd="$(jq -rn 'input | .cwd // empty' 2>/dev/null || true)"
+  fi
   if [ -n "$cwd" ] && [ -d "$cwd" ]; then
     dir="$cwd"
   fi
