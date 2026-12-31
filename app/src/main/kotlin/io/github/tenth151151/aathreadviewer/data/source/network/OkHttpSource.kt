@@ -34,6 +34,7 @@ import kotlin.time.TimeSource
  * 2xx 以外のステータスは [HttpStatusException] にして、本文をブロックに渡さない。
  * URL として読めないときも、[IOException] にして投げる。
  * コルーチンを取り消すと、[okhttp3.Call.cancel] を呼ぶ。応答を待っている間も、[read] の `block` が本文を読んでいる間も、取り消しはすぐに効き、[kotlinx.coroutines.CancellationException] で終わる (`cancel()` が起こす IOException は出さない)。
+ * ただし、名前引きの途中は、取り消しても、呼び出し全体の時間切れになっても、名前引きが戻るまで [read] は終わらない (OkHttp 5.5.1 で、`Dns` の `lookup` が戻らない間を作った使い捨てのテストで確かめた)。
  * `timeout` が null でないときは、その呼び出しの [okhttp3.Call.timeout] に設定する。OkHttp 5.5.1 では、クライアントの呼び出し全体のタイムアウトより、長くても短くても、こちらが使われた (テストで確かめた)。
  * `timeout` が 1 ミリ秒より短いときは、呼び出しを作る前に [IllegalArgumentException] を投げる。
  * OkHttp 5.5.1 の既定では、呼び出し全体のタイムアウトはなく、接続、書き込み、読み込みのタイムアウトは 10 秒である。

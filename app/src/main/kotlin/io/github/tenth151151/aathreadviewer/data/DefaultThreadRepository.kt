@@ -30,6 +30,9 @@ class DefaultThreadRepository
         private val boardType: BoardType,
         @Dispatcher(AatvDispatchers.IO) private val dispatcher: CoroutineDispatcher,
     ) : ThreadRepository {
+        // 鍵は、保存先と同じ組 (板のディレクトリの名前とスレッドのキー) ごと。
+        internal val datLocks = KeyedMutex<Pair<String, String>>()
+
         // runCatching は CancellationException も捕まえてしまうので、IOException だけを捕まえる。
         // 1 行が長すぎるときは、dat として読めないので、NotDat にする。
         // 解析は、データ源の read に渡すブロックの中で動く。本番のデータ源は、ブロックを自分のディスパッチャーの中で呼ぶので、解析はそのスレッドで動く。
@@ -65,11 +68,16 @@ class DefaultThreadRepository
             withContext(dispatcher) {
                 val board = (BoardUrl.parse(boardUrl) as? BoardUrlResult.Valid)?.board ?: throw IllegalArgumentException("板の URL として読めません。")
                 val fileName = "$threadKey.dat"
-                val saved = readSaved(board, threadKey)
-                if (saved == null) {
-                    fetch(board, threadKey, fileName, previousPosts = null)
-                } else {
-                    Result.success(LoadedThread(saved, fileName))
+                // 読んで解析できれば、更新の途中でも待たずに返す。
+                readSaved(board, threadKey)?.let { return@withContext Result.success(LoadedThread(it, fileName)) }
+                datLocks.withLock(board.directoryName to threadKey) {
+                    // 待っている間に保存されたかもしれないので、読み直す。
+                    val saved = readSaved(board, threadKey)
+                    if (saved == null) {
+                        fetch(board, threadKey, fileName, previousPosts = null)
+                    } else {
+                        Result.success(LoadedThread(saved, fileName))
+                    }
                 }
             }
 
@@ -80,16 +88,18 @@ class DefaultThreadRepository
             withContext(dispatcher) {
                 val board = (BoardUrl.parse(boardUrl) as? BoardUrlResult.Valid)?.board ?: throw IllegalArgumentException("板の URL として読めません。")
                 val fileName = "$threadKey.dat"
-                // 保存した dat は、バイト列で 1 回だけ読む。重ねる位置、比べる相手、解析、つなげる元のすべてにこのバイト列を使い、途中でファイルが変わっても食い違わないようにする。
-                val savedBytes = readSavedBytes(board, threadKey)
-                val saved = savedBytes?.let { parse(ByteArrayInputStream(it)) }
-                when {
-                    savedBytes == null || saved == null -> fetch(board, threadKey, fileName, previousPosts = null)
+                datLocks.withLock(board.directoryName to threadKey) {
+                    // 保存した dat は、バイト列で 1 回だけ読む。重ねる位置、比べる相手、解析、つなげる元のすべてにこのバイト列を使い、途中でファイルが変わっても食い違わないようにする。
+                    val savedBytes = readSavedBytes(board, threadKey)
+                    val saved = savedBytes?.let { parse(ByteArrayInputStream(it)) }
+                    when {
+                        savedBytes == null || saved == null -> fetch(board, threadKey, fileName, previousPosts = null)
 
-                    // 最後が行の終わりでない dat には、続きを足せない。
-                    savedBytes.last() != NEWLINE -> fetch(board, threadKey, fileName, previousPosts = saved.posts.size)
+                        // 最後が行の終わりでない dat には、続きを足せない。
+                        savedBytes.last() != NEWLINE -> fetch(board, threadKey, fileName, previousPosts = saved.posts.size)
 
-                    else -> update(board, threadKey, fileName, savedBytes, saved)
+                        else -> update(board, threadKey, fileName, savedBytes, saved)
+                    }
                 }
             }
 
