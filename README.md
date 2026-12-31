@@ -116,6 +116,8 @@ claude plugin update mattpocock-skills@mattpocock --scope project
 
 ### git worktree
 
+作業のブランチは、`wtp add` で作った worktree で行い、メインの作業ツリーは `main` のままにします。決まりは `.claude/rules/upstream-skills.md` の「編集とコミット」の節にあります。
+
 worktree は `.claude/worktrees/<名前>/` に作ります。Claude Code の worktree と wtp (`.wtp.yml`) が同じ場所を使い、`.gitignore` と spotless の対象から外しています。
 
 worktree は、相対パスで作ります。ホストとコンテナで `.git` を共有していて、リポジトリのパスが違うため、相対パスにすると両方から使えるからです。設定は、`.devcontainer/bin/post-create.sh` が `worktree.useRelativePaths` で行います。
@@ -128,13 +130,13 @@ git config worktree.useRelativePaths true
 
 設定は `.git/config` に入り、ホストとコンテナで共有されます。そのため、どちらかで一度実行すれば足ります。
 
-設定を入れる前に作った絶対パスの worktree は、そのままでは絶対パスのままです。相対パスに直すには、リポジトリのルートで、直したい worktree のパスをすべて渡して、次のコマンドを実行します。
+設定を入れる前に作った絶対パスの worktree は、そのままでは絶対パスのままです。相対パスに直すには、リポジトリのルートで、直したい worktree のパスをすべて渡して、次のコマンドを実行します。ブランチ名に `/` がある worktree は `.claude/worktrees/<種類>/<名前>` のように深い場所にあるので、`.claude/worktrees/*` では指せません。パスは、`find .claude/worktrees -name .git` の出力から、末尾の `/.git` を除いたものです。`find` は、コンテナか Git Bash で実行します (Windows の `find` は別のコマンドです)。
 
 ```bash
-git worktree repair --relative-paths .claude/worktrees/*
+git worktree repair --relative-paths <worktree のパス> <worktree のパス>
 ```
 
-worktree が 1 つもないときは、パスが見つからずエラーで終わりますが、直すものがないので実行は不要です。
+worktree が 1 つもないときは、直すものがないので実行は不要です。
 
 これで、渡した worktree の `.git` ファイルと `.git/worktrees/<名前>/gitdir` が、相対パスになります。`extensions.relativeWorktrees` と `core.repositoryformatversion = 1` も、同時に書かれます。
 
