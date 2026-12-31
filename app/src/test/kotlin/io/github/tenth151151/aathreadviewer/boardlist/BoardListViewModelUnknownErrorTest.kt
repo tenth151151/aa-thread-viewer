@@ -4,19 +4,25 @@ import androidx.lifecycle.SavedStateHandle
 import io.github.tenth151151.aathreadviewer.data.AddBoardResult
 import io.github.tenth151151.aathreadviewer.data.Board
 import io.github.tenth151151.aathreadviewer.data.BoardListLoadException
+import io.github.tenth151151.aathreadviewer.data.BoardRepository
 import io.github.tenth151151.aathreadviewer.data.BoardType
 import io.github.tenth151151.aathreadviewer.data.DeleteBoardResult
 import io.github.tenth151151.aathreadviewer.data.FakeBoardRepository
 import io.github.tenth151151.aathreadviewer.data.RenameBoardResult
 import io.github.tenth151151.aathreadviewer.log.FakeUnknownErrorLog
+import io.github.tenth151151.aathreadviewer.log.UnknownErrorLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -45,11 +51,20 @@ class BoardListViewModelUnknownErrorTest {
 
     private fun runViewModelTest(block: suspend TestScope.() -> Unit) = runTest(testDispatcher, testBody = block)
 
+    // uiState は、集める側がいないと更新されないので、空の collector を付けて作る。
+    private fun TestScope.collectedViewModel(
+        repository: BoardRepository,
+        savedStateHandle: SavedStateHandle,
+        errorLog: UnknownErrorLog,
+    ) = BoardListViewModel(repository, savedStateHandle, errorLog).also { viewModel ->
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+    }
+
     private fun TestScope.viewModelAfterFailure(
         repository: FakeBoardRepository,
         cause: Throwable,
     ): BoardListViewModel {
-        val viewModel = BoardListViewModel(repository, SavedStateHandle(), log)
+        val viewModel = collectedViewModel(repository, SavedStateHandle(), log)
         advanceUntilIdle()
         repository.failBoards(cause)
         advanceUntilIdle()
@@ -75,6 +90,21 @@ class BoardListViewModelUnknownErrorTest {
         }
 
     @Test
+    fun `一覧のFlowを返す呼び出しが想定していない例外を投げたら、不明な問題の状態にして、ログに残す`() =
+        runViewModelTest {
+            val repository =
+                object : BoardRepository by FakeBoardRepository() {
+                    override fun observeBoards(): Flow<List<Board>> = throw IllegalStateException("想定外")
+                }
+
+            val viewModel = collectedViewModel(repository, SavedStateHandle(), log)
+            advanceUntilIdle()
+
+            assertEquals(BoardListState.LoadFailed(BoardListFailure.Unknown), viewModel.uiState.value.boards)
+            assertEquals(listOf("板の一覧の読み込み" to "想定外"), log.messages())
+        }
+
+    @Test
     fun `一覧の読み込みの想定した失敗は、ログに残さない`() =
         runViewModelTest {
             viewModelAfterFailure(FakeBoardRepository(), BoardListLoadException(IOException("読めない")))
@@ -96,10 +126,12 @@ class BoardListViewModelUnknownErrorTest {
         runViewModelTest {
             val repository = FakeBoardRepository()
             val viewModel = viewModelAfterFailure(repository, BoardListLoadException(IOException("読めない")))
-            repository.emitBoards(boards)
+            repository.resetBoards()
 
             viewModel.retry()
+            runCurrent()
             assertEquals(BoardListState.Loading, viewModel.uiState.value.boards)
+            repository.emitBoards(boards)
             advanceUntilIdle()
 
             assertEquals(BoardListState.Loaded(boards), viewModel.uiState.value.boards)
@@ -134,7 +166,9 @@ class BoardListViewModelUnknownErrorTest {
             advanceUntilIdle()
             assertEquals(1, repository.collectorCount)
 
+            repository.resetBoards()
             viewModel.retry()
+            runCurrent()
             assertEquals(BoardListState.Loaded(boards), viewModel.uiState.value.boards)
             advanceUntilIdle()
             assertEquals(1, repository.collectorCount)
@@ -146,7 +180,7 @@ class BoardListViewModelUnknownErrorTest {
             val result = CompletableDeferred<AddBoardResult>()
             val repository = FakeBoardRepository(addResult = result)
             val savedStateHandle = SavedStateHandle()
-            val viewModel = BoardListViewModel(repository, savedStateHandle, log)
+            val viewModel = collectedViewModel(repository, savedStateHandle, log)
             viewModel.openAddDialog()
             viewModel.addBoard(url)
 
@@ -167,7 +201,7 @@ class BoardListViewModelUnknownErrorTest {
             val result = CompletableDeferred<RenameBoardResult>()
             val repository = FakeBoardRepository(renameResult = result)
             val savedStateHandle = SavedStateHandle()
-            val viewModel = BoardListViewModel(repository, savedStateHandle, log)
+            val viewModel = collectedViewModel(repository, savedStateHandle, log)
             viewModel.openRenameDialog(url, "A")
             viewModel.renameBoard("B")
 
@@ -191,7 +225,7 @@ class BoardListViewModelUnknownErrorTest {
             val result = CompletableDeferred<DeleteBoardResult>()
             val repository = FakeBoardRepository(deleteResult = result)
             val savedStateHandle = SavedStateHandle()
-            val viewModel = BoardListViewModel(repository, savedStateHandle, log)
+            val viewModel = collectedViewModel(repository, savedStateHandle, log)
             viewModel.openDeleteDialog(url, "A")
             viewModel.deleteBoard(true)
 
@@ -202,7 +236,7 @@ class BoardListViewModelUnknownErrorTest {
                 DeleteBoardDialogState(url, "A", failure = DeleteBoardFailure.Unknown),
                 viewModel.uiState.value.deleteDialog,
             )
-            assertNull(BoardListViewModel(repository, savedStateHandle, log).uiState.value.deleteDialog)
+            assertNull(collectedViewModel(repository, savedStateHandle, log).uiState.value.deleteDialog)
             assertEquals(listOf("板の削除" to "想定外"), log.messages())
             viewModel.deleteBoard(true)
             advanceUntilIdle()
@@ -219,13 +253,13 @@ class BoardListViewModelUnknownErrorTest {
                     renameResult = CompletableDeferred<RenameBoardResult>().apply { completeExceptionally(cancelled) },
                     deleteResult = CompletableDeferred<DeleteBoardResult>().apply { completeExceptionally(cancelled) },
                 )
-            val adding = BoardListViewModel(repository, SavedStateHandle(), log)
+            val adding = collectedViewModel(repository, SavedStateHandle(), log)
             adding.openAddDialog()
             adding.addBoard(url)
-            val renaming = BoardListViewModel(repository, SavedStateHandle(), log)
+            val renaming = collectedViewModel(repository, SavedStateHandle(), log)
             renaming.openRenameDialog(url, "A")
             renaming.renameBoard("B")
-            val deleting = BoardListViewModel(repository, SavedStateHandle(), log)
+            val deleting = collectedViewModel(repository, SavedStateHandle(), log)
             deleting.openDeleteDialog(url, "A")
             deleting.deleteBoard(true)
 
