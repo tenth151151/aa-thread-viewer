@@ -13,7 +13,9 @@ paths:
 
 # 版を上げるときの注意
 
-Hilt、KSP、androidx.hilt、Room、Navigation 3、kotlinx-serialization、Lifecycle の版を上げたり、足したりするときの注意と、確かめた事実を置くファイルです。これから足す確かめた記録と資料の引用は、`docs/verification/` に置きます。設計の方針は `architecture.md` にあります。
+Hilt、KSP、androidx.hilt、Room、Navigation 3、kotlinx-serialization、Lifecycle の版を上げたり、足したりするときの注意と、確かめた事実を置くファイルです。これから足す確かめた記録と資料の引用は、`docs/verification/` に置きます。設計の方針は、`.claude/rules/architecture.md`、`architecture-ui.md`、`architecture-data.md`、`architecture-test.md` にあります。
+
+テストのライブラリ (モックのライブラリ、UI テストのライブラリなど) を足すときは、足す前に、`.claude/rules/architecture-test.md` の「Fake の作り方」の節と、`.claude/rules/architecture-ui.md` の「画面の Composable」の節の、ユーザーに相談する決まりを読みます。画面の切り替えのライブラリを足すときは、足す前に、`.claude/rules/architecture-ui.md` の「画面の切り替え」の節を読みます。
 
 ## Hilt の注意
 
@@ -43,7 +45,7 @@ Hilt、KSP、androidx.hilt、Room、Navigation 3、kotlinx-serialization、Lifec
 使っている版は、Room 3.0.3 (`androidx.room3`)、`androidx.sqlite` 2.7.1 です (`gradle/libs.versions.toml`)。AGP 9.5.3 と KSP 2.3.15 (`gradle/libs.versions.toml`)、Kotlin 2.4.21、JDK 25 (`versions.properties`) で、`./gradlew check assembleDebug` が通ることを確かめました。今の Kotlin の版は、`gradle/libs.versions.toml` を見ます。この節の確かめた事実も、上の版 (Kotlin 2.4.21) で確かめたもので、Kotlin 2.5.0 では確かめ直していません (Kotlin 2.5.0 での実行の記録は、「Hilt の注意」の節の「Kotlin のメタデータを読む版の引き上げ」の項に書いたものだけです)。次は、版を上げたり、足したりするときの注意です。
 
 - 生成コードの警告: Room 3 は Kotlin のコードだけを生成するので、その警告が Kotlin のコンパイラの `allWarningsAsErrors` と `extraWarnings` に当たります。2 つの警告 (`REDUNDANT_VISIBILITY_MODIFIER` と `CAN_BE_VAL`) を `-Xwarning-level` で無効にし、lint の `RestrictedApi` は `app/lint.xml` で KSP の生成物だけ外しています。範囲と、ほかの警告が出たときの扱いは、`.claude/rules/tdd.md` の「運用」の節を見ます。
-- DAO のテストの決まりは、`.claude/rules/architecture-details.md` の「テスト」の節に、enum の保存の決まりは、`architecture.md` の「DI」の節にあります。
+- DAO のテストの決まりは、`.claude/rules/architecture-test.md` の「Room のテスト」の節に、enum の保存の決まりは、`.claude/rules/architecture-data.md` の「Room のデータベース」の節にあります。
 - `.github/dependabot.yml` の `room` グループに、Room 3 のライブラリ、Room の Gradle プラグイン、`androidx.sqlite` のライブラリをまとめています。生成コードの警告で CI が落ちたときに、ほかの更新と切り分けやすくするためです。
 - Room の生成クラスのカバレッジは、`.claude/rules/tdd.md` の「運用」の節を見ます。
 

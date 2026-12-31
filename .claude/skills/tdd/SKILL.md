@@ -95,7 +95,7 @@ Kotlin のコンパイラの警告は、`check` だけでなく、テストの�
 
 ## ディスパッチャーを受け取るクラスのテスト
 
-ディスパッチャーをコンストラクタで受け取るクラス (決まりは `.claude/rules/architecture.md` の「スレッドの切り替え」の節) は、渡したディスパッチャーで処理が動くことを、仕事を溜めるだけで手で動かすまで実行しないディスパッチャーで確かめます。`ManualDispatcher` は、`app/src/test/kotlin/io/github/tenth151151/aathreadviewer/data/ManualDispatcher.kt` の、パッケージ `data` の public のクラスです。ほかのパッケージのテストで使うときは、import します。例は、`DefaultThreadRepositoryTest` の「データ源を読む前に渡されたディスパッチャーへ切り替える」のテストと、`OkHttpSourceTest`、`FileBoardFileStoreTest`、`DefaultBoardRepositoryTest` の、渡されたディスパッチャーへ切り替えるテストです。
+ディスパッチャーをコンストラクタで受け取るクラス (決まりは `.claude/rules/architecture-data.md` の「スレッドの切り替え」の節) は、渡したディスパッチャーで処理が動くことを、仕事を溜めるだけで手で動かすまで実行しないディスパッチャーで確かめます。`ManualDispatcher` は、`app/src/test/kotlin/io/github/tenth151151/aathreadviewer/data/ManualDispatcher.kt` の、パッケージ `data` の public のクラスです。ほかのパッケージのテストで使うときは、import します。例は、`DefaultThreadRepositoryTest` の「データ源を読む前に渡されたディスパッチャーへ切り替える」のテストと、`OkHttpSourceTest`、`FileBoardFileStoreTest`、`DefaultBoardRepositoryTest` の、渡されたディスパッチャーへ切り替えるテストです。
 
 1. `ManualDispatcher` を渡したクラスを作ります。
 2. `async` で、対象の関数を呼びます。

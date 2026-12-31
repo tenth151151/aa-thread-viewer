@@ -1,6 +1,6 @@
 # 出典
 
-Android の設計の決まり (`.claude/rules/architecture.md` と `.claude/rules/architecture-details.md`) の根拠にした資料の一覧です。
+Android の設計の決まり (`.claude/rules/architecture.md`、`architecture-ui.md`、`architecture-data.md`、`architecture-test.md`) の根拠にした資料の一覧です。
 
 - Guide to app architecture: https://developer.android.com/topic/architecture
 - Architecture recommendations: https://developer.android.com/topic/architecture/recommendations
