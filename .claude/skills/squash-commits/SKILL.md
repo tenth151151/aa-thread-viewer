@@ -12,17 +12,19 @@ description: ブランチ内の作業コミットを、意味のある単位に�
 
 ## 1. 状態を確認する
 
+まとめるブランチのワークツリーの根元で実行する (あとの手順のコマンドも同じ)。`/pre-pr-check` の直後でなければ、先に `git fetch origin` をする。古い `origin/main` のままだと、分岐点がずれて、main のコミットが対象に入るおそれがあるため。
+
 ```bash
 git status --short                      # 未コミットの変更が無いこと。
 git branch --show-current
-git log --oneline main..HEAD            # まとめる対象。
+git log --oneline origin/main..HEAD     # まとめる対象。
 git rev-parse --abbrev-ref @{upstream}  # upstream があるか (無ければエラーになる)。
 git log --oneline @{upstream}..HEAD     # upstream がある場合: まだ push していないコミット。
 ```
 
 - **未コミットの変更がある**: まとめに勝手に含めない。そのまま残すか、先にコミットするかをユーザーに聞く。
 - **push 済みのコミットが対象に含まれる**: 止めてユーザーに聞く。書き換えると `git push --force-with-lease` が必要になり、他の人の作業に影響しうる。許可が無ければ push 済みの部分には触らない。
-- 基点は `main` とする。`git merge-base HEAD main` で分岐点を求め、**rebase はしない** (基点を動かすと中身が変わるため)。
+- 基点は `origin/main` とする。`git merge-base HEAD origin/main` で分岐点を求め、**rebase はしない** (基点を動かすと中身が変わるため)。
 
 ## 2. まとめ方を提案して、ユーザーに選んでもらう
 
@@ -30,7 +32,7 @@ git log --oneline @{upstream}..HEAD     # upstream がある場合: まだ push 
 
 - コミットが 1 つだけのときは、まとめ方の案は出さず、そのコミットの文面の全文を見せて確認を取る。直しがなければ、手順 3 以降をせずに終える。直しがあれば、手順 3 以降で作り直す。
 - ユーザーが、まとめずに今のコミットのままにすると選んだときも、文面の全文の確認は取る。
-- `git log --reverse --stat --format='%h %s' main..HEAD` で、各コミットがどのファイルを触ったかを見る。
+- `git log --reverse --stat --format='%h %s' origin/main..HEAD` で、各コミットがどのファイルを触ったかを見る。
 - テーマごとのまとめ方を 2〜3 案作り、AskUserQuestion で選んでもらう。各案には、完成後の `git log --oneline` のイメージをプレビューとして付ける。
 - 案を作るときの考え方:
   - 後から入った修正 (レビュー対応、typo 修正、「〜を修正した」) は、別のコミットとして残さず、元のテーマのコミットに入れ込む。
@@ -55,7 +57,7 @@ git tag "backup/$(git branch --show-current)/$(date +%Y%m%d-%H%M%S)"
 
 ```bash
 ORIG=$(git rev-parse HEAD)
-git reset --soft "$(git merge-base HEAD main)"
+git reset --soft "$(git merge-base HEAD origin/main)"
 git reset                     # 全部 unstage する (作業ツリーはそのまま)。
 ```
 
@@ -76,7 +78,7 @@ AATV_COMMIT_MESSAGE_END
 - **削除・リネームも忘れずにコミットに入れる**。`git reset` 直後の index は分岐点の状態なので、最終版で消えたファイルは放っておくと index に残り続ける。先に、ブランチ全体で何が起きたかを一覧する。
 
   ```bash
-  git diff --name-status -M "$(git merge-base HEAD main)" "$ORIG"   # A:追加 M:変更 D:削除 R:リネーム T:モード変更。
+  git diff --name-status -M "$(git merge-base HEAD origin/main)" "$ORIG"   # A:追加 M:変更 D:削除 R:リネーム T:モード変更。
   ```
 
   - 削除 (`D`): 該当のコミットで `git update-index --force-remove -- <path>` (または `git rm --cached -- <path>`) を実行する。
@@ -90,11 +92,11 @@ AATV_COMMIT_MESSAGE_END
 
 ```bash
 git diff --stat "$ORIG" HEAD        # 何も出なければ OK。
-git log --reverse --stat --format='%h %s' main..HEAD
+git log --reverse --stat --format='%h %s' origin/main..HEAD
 git status --short                  # 元々あった未コミットの変更だけが残っていること。
 ```
 
-各コミットのメッセージが、手順 2 で確認を取った全文と同じかを、`git log --format=%B main..HEAD` で確かめる。`git stripspace` を通して比べると確かめやすい。行末の空白と、前後や連続した空行の違いは、git が整えるので、違いとして扱わない。
+各コミットのメッセージが、手順 2 で確認を取った全文と同じかを、`git log --format=%B origin/main..HEAD` で確かめる。`git stripspace` を通して比べると確かめやすい。行末の空白と、前後や連続した空行の違いは、git が整えるので、違いとして扱わない。
 
 `git diff` に差分が出たら、または組み直したコミットのメッセージが手順 2 で確認を取った全文と違ったら、組み直しを失敗とみなして `git reset --hard "$ORIG"` (またはバックアップのタグ) で元に戻し、原因を調べてからやり直す。
 
