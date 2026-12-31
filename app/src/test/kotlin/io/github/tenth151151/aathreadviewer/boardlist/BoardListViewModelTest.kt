@@ -1,9 +1,9 @@
 package io.github.tenth151151.aathreadviewer.boardlist
 
 import androidx.lifecycle.SavedStateHandle
-import androidx.sqlite.SQLiteException
 import io.github.tenth151151.aathreadviewer.data.AddBoardResult
 import io.github.tenth151151.aathreadviewer.data.Board
+import io.github.tenth151151.aathreadviewer.data.BoardListLoadException
 import io.github.tenth151151.aathreadviewer.data.BoardType
 import io.github.tenth151151.aathreadviewer.data.DeleteBoardResult
 import io.github.tenth151151.aathreadviewer.data.FakeBoardRepository
@@ -263,26 +263,13 @@ class BoardListViewModelTest {
         }
 
     @Test
-    fun `一覧の読み込みが IOException で終わったときは、一覧を読めなかった状態になる`() =
+    fun `一覧の読み込みが BoardListLoadException で終わったときは、一覧を読めなかった状態になる`() =
         runViewModelTest {
             val repository = FakeBoardRepository()
             val viewModel = BoardListViewModel(repository, SavedStateHandle(), FakeUnknownErrorLog())
             advanceUntilIdle()
 
-            repository.failBoards(IOException("読めない"))
-            advanceUntilIdle()
-
-            assertEquals(BoardListState.LoadFailed(BoardListFailure.Unreadable), viewModel.uiState.value.boards)
-        }
-
-    @Test
-    fun `一覧の読み込みが SQLiteException で終わったときは、一覧を読めなかった状態になる`() =
-        runViewModelTest {
-            val repository = FakeBoardRepository()
-            val viewModel = BoardListViewModel(repository, SavedStateHandle(), FakeUnknownErrorLog())
-            advanceUntilIdle()
-
-            repository.failBoards(SQLiteException("読めない"))
+            repository.failBoards(BoardListLoadException(IOException("読めない")))
             advanceUntilIdle()
 
             assertEquals(BoardListState.LoadFailed(BoardListFailure.Unreadable), viewModel.uiState.value.boards)
@@ -393,7 +380,7 @@ class BoardListViewModelTest {
         runViewModelTest {
             val repository = FakeBoardRepository()
             val viewModel = BoardListViewModel(repository, SavedStateHandle(), FakeUnknownErrorLog())
-            repository.failBoards(IOException("読めない"))
+            repository.failBoards(BoardListLoadException(IOException("読めない")))
             advanceUntilIdle()
 
             viewModel.openRenameDialog(url, "A")

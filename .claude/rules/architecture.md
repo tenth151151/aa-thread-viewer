@@ -120,7 +120,7 @@ UI 層とデータ層の 2 層で作ります。
 想定した失敗は、次のとおりです。
 
 - 捕まえるのは、外から来る失敗 (通信、ファイル、データベース、外から来るデータの解析) として決めた、具体的な型だけです。捕まえるのは、基本は Repository です。捕まえたら、失敗の結果や UI state にして画面に出すか、知らせなくてよいと決めたことを、KDoc かコメントに書きます。
-- Repository の interface の KDoc には、失敗を何で返すか (結果の型など) と、それ以外の例外は捕まえずに投げることを書きます (interface 全体に 1 文でかまいません)。例外の型の名前まで書くのは、呼び出し側が型を見て扱うとき (約束の例外で終える形の `observeBoards()` など) と、引数の誤りで投げるとき (`ThreadRepository` の `IllegalArgumentException`) です。結果の型で返すときは、もとの例外の型を書かなくてかまいません。Flow を約束の例外で終える形にしたとき (`BoardRepository.observeBoards()`) は、集める ViewModel が、約束の型だけを失敗の理由にします。
+- Repository の interface の KDoc には、失敗を何で返すか (結果の型など) と、それ以外の例外は捕まえずに投げることを書きます (interface 全体に 1 文でかまいません)。例外の型の名前まで書くのは、呼び出し側が型を見て扱うとき (約束の例外で終える形の `observeBoards()` など) と、引数の誤りで投げるとき (`ThreadRepository` の `IllegalArgumentException`) です。結果の型で返すときは、もとの例外の型を書かなくてかまいません。Flow を約束の例外で終える形にするとき (`BoardRepository.observeBoards()`) は、想定した失敗を `data/` に置いた独自の例外 (`BoardListLoadException`) に直して終え、集める ViewModel は、その型だけを失敗の理由にします。
 - 広く捕まえてよい相手は、ほかのアプリが実装するもの (`ContentProvider` と、それが返すストリーム) だけです。投げる型を決められないためです。データ源で、その相手への呼び出しだけを囲み、`IOException` などの約束の型に直すか、失敗にしないと決めた値にします (`ContentResolverDatSource`、`LimitedInputStream`)。ライブラリ (OkHttp、Room など) は当たらず、決めた型だけを捕まえます。ただし、`LimitedInputStream` は OkHttp の本文にも使うので、通信の本文の読み込みでも広く捕まえて `IOException` に直します。この例外は、ほかに広げません。
 
 それ以外の例外 (コードの誤り、呼び出し側の誤りを示す `IllegalArgumentException`、データベースを開く段階の `IllegalStateException` など) は、次のように扱います。
@@ -206,6 +206,7 @@ Hilt と Room の版を上げたり、足したりするときの注意は、`.c
 - Repository (interface と実装) と、Repository が画面に渡す型は、`data/` に置きます。Repository が使う型のうち、特定のデータ源のものではない型 (`BoardUrl`、`FileTooLargeException`) も、`data/` に置きます。
 - データ源は、`data/source/` の下に、相手ごとに分けて置きます。データベースは `database/`、端末のファイルは `file/`、通信は `network/` です。複数のデータ源で使うもの (`LimitedInputStream`) は、`data/source/` に置きます。
 - UI 層 (機能のパッケージ、ルートのパッケージ、`ui/`) は、`data/source/` を import しません (テストを除きます)。データ源を直接使っていないことを、import から見分けられるようにするためです。
+- データベースと通信の型 (`androidx.sqlite`、`androidx.room3`、`android.database`、`okhttp3`) は、`data/` の外で使いません。テストも同じです。依存を組み立てる `di/` だけを除きます。Repository の interface の引数、戻り値、約束の例外にも出しません。保存や通信の方法を変えたときに、画面側を直さずに済むようにするためです。`android.database` を含めるのは、`SQLiteException` の実体が `android.database.SQLException` で、どちらの名前でも捕まえられるためです。
 - `BoardDatabase` のパッケージか名前を変えるときは、`app/schemas/` のディレクトリも、同じ名前に移します (書き出し先がクラスの完全な名前で決まるためです)。
 - `dat/` には、掲示板のファイル (dat、`SETTING.TXT`、`subject.txt`) の解析 (`Reader` から読んで `Post` などを作る、取得や保存をしないコード) だけを置きます。
 - 想定していない例外をログに残す interface と実装と、それを受ける関数、`logcat` の初期化の判定 (`LogSetup.kt`)、ログに渡す例外を作る関数 (`loggedThrowable`) は、`log/` に置きます。

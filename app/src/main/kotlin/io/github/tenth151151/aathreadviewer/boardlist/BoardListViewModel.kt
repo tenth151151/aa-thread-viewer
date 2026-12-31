@@ -3,9 +3,9 @@ package io.github.tenth151151.aathreadviewer.boardlist
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.sqlite.SQLiteException
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.tenth151151.aathreadviewer.data.AddBoardResult
+import io.github.tenth151151.aathreadviewer.data.BoardListLoadException
 import io.github.tenth151151.aathreadviewer.data.BoardRepository
 import io.github.tenth151151.aathreadviewer.data.DeleteBoardResult
 import io.github.tenth151151.aathreadviewer.data.RenameBoardResult
@@ -17,7 +17,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.io.IOException
 import javax.inject.Inject
 
 @HiltViewModel
@@ -53,10 +52,10 @@ class BoardListViewModel
                 ) {
                     repository
                         .observeBoards()
-                        // 読めなかった原因として決めた型だけを捕まえ、ほかは投げる。投げた例外は、外側で受けて不明な問題にする。
+                        // 一覧を読めなかったことを示す、約束の型だけを捕まえ、ほかは投げる。投げた例外は、外側で受けて不明な問題にする。
                         // catch 演算子は下流の例外を受けないので、外側は集める処理の全体を囲む。
                         .catch { cause ->
-                            if (cause !is IOException && cause !is SQLiteException) throw cause
+                            if (cause !is BoardListLoadException) throw cause
                             showBoards(BoardListState.LoadFailed(BoardListFailure.Unreadable))
                         }.collect { showBoards(BoardListState.Loaded(it)) }
                 }

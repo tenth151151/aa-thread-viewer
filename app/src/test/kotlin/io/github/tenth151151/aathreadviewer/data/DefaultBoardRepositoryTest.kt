@@ -20,6 +20,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
@@ -277,6 +278,58 @@ class DefaultBoardRepositoryTest {
 
             assertTrue(thrown is CancellationException)
             assertEquals(emptyList<String>(), httpSource.requestedUrls)
+        }
+
+    @Test
+    fun `板の保存の一覧がSQLiteExceptionで終わったら、BoardListLoadExceptionで終わる`() =
+        runTest {
+            val cause = SQLiteException("disk I/O error")
+
+            val thrown = runCatching { repositoryWithUnreadableStore(cause).observeBoards().first() }.exceptionOrNull()
+
+            assertTrue(thrown is BoardListLoadException)
+            assertSame(cause, thrown?.cause)
+        }
+
+    @Test
+    fun `板の保存の一覧がIOExceptionで終わったら、BoardListLoadExceptionで終わる`() =
+        runTest {
+            val cause = IOException("read failed")
+
+            val thrown = runCatching { repositoryWithUnreadableStore(cause).observeBoards().first() }.exceptionOrNull()
+
+            assertTrue(thrown is BoardListLoadException)
+            assertSame(cause, thrown?.cause)
+        }
+
+    @Test
+    fun `板の保存の一覧がほかの例外で終わったら、包まずにそのまま投げる`() =
+        runTest {
+            val cause = IllegalStateException("想定外")
+
+            val thrown = runCatching { repositoryWithUnreadableStore(cause).observeBoards().first() }.exceptionOrNull()
+
+            assertSame(cause, thrown)
+        }
+
+    @Test
+    fun `板の一覧の取り消しは、包まずにそのまま投げる`() =
+        runTest {
+            val cause = CancellationException("cancelled")
+
+            val thrown = runCatching { repositoryWithUnreadableStore(cause).observeBoards().first() }.exceptionOrNull()
+
+            assertSame(cause, thrown)
+        }
+
+    @Test
+    fun `板の一覧を集める側が投げたIOExceptionは、BoardListLoadExceptionに直さない`() =
+        runTest {
+            val cause = IOException("集める側の失敗")
+
+            val thrown = runCatching { repository().observeBoards().collect { throw cause } }.exceptionOrNull()
+
+            assertSame(cause, thrown)
         }
 
     @Test
