@@ -18,7 +18,7 @@ paths:
 - データ源と、それを使う Repository が、どちらもブロッキングの処理を含むときは、両方が自分で切り替えます (`ContentResolverDatSource` と `DefaultThreadRepository`)。両方に同じ `Dispatchers.IO` を渡します。解析はデータ源の `read` に渡すブロックの中で動くので、Repository に別のディスパッチャーを渡しても、解析のスレッドは変わりません。
 - ViewModel は対象外です (`.claude/rules/architecture-ui.md` の「ViewModel の DI」の節)。
 - Room の DAO を呼ぶだけのデータ源 (`RoomBoardStore`、`RoomReadingPositionStore`) は、自分で切り替えません。DAO の問い合わせは、データベースの `setQueryCoroutineContext` に渡したディスパッチャーで動くためです (`DatabaseModule`。次の項の場合を除きます)。DAO の呼び出しと軽い詰め替えのほかに、ブロッキングの処理や重い CPU の処理を足すときは、この節のほかの決まりのとおり、自分で切り替えます。この配線を確かめる JVM のテストは、今はありません。
-- `CoroutineStart.UNDISPATCHED` で起こしたコルーチンは、最初に中断するまで、呼び出し元のスレッドで動きます。scope と同じディスパッチャーへの `withContext` も、scope と同じディスパッチャーを渡した Room の DAO の呼び出しも、別のスレッドに移すとは限らないので、ブロッキングの処理が呼び出し元 (メインスレッドのこともある) で動くことがあります。今の `DefaultReadingPositionRepository.save` の保存の問い合わせは、これに当たります。新しいコードでは、この形でブロッキングの処理を呼びません。
+- `CoroutineStart.UNDISPATCHED` で起こしたコルーチンは、最初に中断するまで、呼び出し元のスレッドで動きます。scope と同じディスパッチャーへの `withContext` も、scope と同じディスパッチャーを渡した Room の DAO の呼び出しも、別のスレッドに移すとは限らないので、ブロッキングの処理が呼び出し元 (メインスレッドのこともある) で動くことがあります。この形でブロッキングの処理を呼びません。受けた順を保つために `UNDISPATCHED` を使うときは、順番 (ロックなど) を取ったあと、ブロッキングの処理の前に、`yield()` で scope のディスパッチャーに移します (例は `DefaultReadingPositionRepository.save`)。
 - JVM でテストするクラスは、渡したディスパッチャーで処理が動くことを、テストで確かめます。書き方は、`/tdd` スキルの「ディスパッチャーを受け取るクラスのテスト」の節にあります。
 
 (確かめた記録: `docs/verification/threading.md` の「main-safe にする責任」と「ディスパッチャーの注入」と「Room の DAO が動くディスパッチャー」の節)

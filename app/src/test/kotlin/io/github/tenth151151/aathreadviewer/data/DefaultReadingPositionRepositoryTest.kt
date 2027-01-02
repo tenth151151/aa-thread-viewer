@@ -8,6 +8,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -59,15 +60,33 @@ class DefaultReadingPositionRepositoryTest {
         }
 
     @Test
-    fun `保存は、受けた値で書き、scopeのディスパッチャーが動く前の読み出しにも反映される`() =
+    fun `保存は、呼び出し元では書かず、scopeのディスパッチャーで書く`() =
         runTest {
-            // 一度も動かさないディスパッチャーの scope にして、保存が受けた順に始まることを確かめる。
-            val repository =
-                DefaultReadingPositionRepository(FakeReadingPositionStore(), CoroutineScope(ManualDispatcher()), FakeUnknownErrorLog())
+            val dispatcher = ManualDispatcher()
+            val store = FakeReadingPositionStore()
+            val repository = DefaultReadingPositionRepository(store, CoroutineScope(dispatcher), FakeUnknownErrorLog())
 
             repository.save(BOARD_URL, "100", ReadingPosition(3, 10))
 
-            assertEquals(found(3, 10), repository.load(BOARD_URL, "100"))
+            assertEquals(null, store.find(BOARD_URL, "100"))
+            dispatcher.runAll()
+            assertEquals(ReadingPosition(3, 10), store.find(BOARD_URL, "100"))
+        }
+
+    @Test
+    fun `保存のすぐあとの読み出しは、scopeのディスパッチャーが動く前に呼んでも、保存した値を返す`() =
+        runTest {
+            // 手で動かすディスパッチャーの scope にして、保存を書く前に読み出しを待たせる。
+            val dispatcher = ManualDispatcher()
+            val repository =
+                DefaultReadingPositionRepository(FakeReadingPositionStore(), CoroutineScope(dispatcher), FakeUnknownErrorLog())
+
+            repository.save(BOARD_URL, "100", ReadingPosition(3, 10))
+            // UNDISPATCHED にして、ディスパッチャーを動かす前に、読み出しがロックを取りに行くようにする。
+            val loading = async(start = CoroutineStart.UNDISPATCHED) { repository.load(BOARD_URL, "100") }
+            dispatcher.runAll()
+
+            assertEquals(found(3, 10), loading.await())
         }
 
     @Test

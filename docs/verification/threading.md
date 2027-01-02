@@ -27,12 +27,55 @@ Coroutines のベストプラクティス (https://developer.android.com/kotlin/
 
 ### `UNDISPATCHED` で起こしたコルーチンから呼ぶとき
 
+次の記録は、`save` に `yield()` のない形のものです。`yield()` のある形の記録は、下の見出しにあります。
+
 - 確かめたこと: `DefaultReadingPositionRepository.save` の INSERT と、`load` の SELECT が実行されるスレッド。
 - 版と環境: 上の記録と同じです。
 - やり方: 使い捨てのテストで、本物の `DefaultReadingPositionRepository` と `RoomReadingPositionStore`、メモリ上の `BoardDatabase` を使い、`reading_positions` を含む SQL の `step` を呼んだスレッドを記録しました。scope と `setQueryCoroutineContext` の両方に `Dispatchers.IO` を渡し、先に `load` を 1 回呼んでから、名前を付けた単一スレッドで `save` と `load` を交互に 5 回ずつ呼びました。同じスレッドから `Dispatchers.IO` の scope で `UNDISPATCHED` のコルーチンを起こし、その中の `withContext(Dispatchers.IO)` のスレッドも見ました。対照として、scope だけを `Dispatchers.Default` にしました。
 - 回数: テストを 6 回実行しました (`save` と `load` は、条件ごとに各 30 回です)。
 - 結果: `save` の INSERT は、30 回のうち 29 回が呼び出し元のスレッドで、残りの 1 回は `DefaultDispatcher-worker` のスレッドでした。`load` の SELECT は、30 回とも `DefaultDispatcher-worker` のスレッドでした。`withContext` の中は、呼び出し元のスレッドでした。対照では、`save` の INSERT が呼び出し元のスレッドで実行された記録はありませんでした。
 - 確かめていないこと: 端末やエミュレータ、`Dispatchers.Main` からの呼び出し、ファイルのデータベース、ロックを待つときの `save`、残りの 1 回が呼び出し元のスレッドにならなかった理由。
+
+#### `save` がロックを取ったあとに `yield()` を呼ぶ形
+
+- 確かめたこと: `save` の `mutex.withLock` の直後に `yield()` を呼ぶと、INSERT が呼び出し元のスレッドの外で実行されるか。受けた順が保たれるか。`yield()` のない形と、`yield()` の代わりに `withContext(Dispatchers.IO)` で書き込みを囲む形とも比べました。
+- 版と環境: 上の記録と同じです。
+- やり方: リポジトリの使い捨てのコピーで、本物の `DefaultReadingPositionRepository` と `RoomReadingPositionStore`、メモリ上の `BoardDatabase` を使い、`reading_positions` の INSERT の `prepare` と `step` を呼んだスレッドを記録しました。scope と `setQueryCoroutineContext` の両方に `Dispatchers.IO` を渡し、先に `load` を 1 回呼び、名前を付けた単一スレッドから呼びました。次の場面を見ました。
+  - ロックが空き: `save` と `load` を交互に 200 回ずつ呼びます。
+  - 作り直したデータベースの最初の `save`: データベースを作り、`load` を 1 回呼んでから `save` する操作を、150 回繰り返します。
+  - ロック待ち: 包んだ Store で先の `save` を止めている間に、次の `save` を呼ぶ操作を、200 回繰り返します。
+  - 続けて呼ぶ: `save` を 100 件続けて呼び、すぐ `load` する操作を、50 回繰り返します。
+- 回数: 形ごとに、テストを 3 回実行しました。
+- 結果: 呼び出し元のスレッドで実行された INSERT の `step` の数は、次のとおりでした (3 回の値です)。
+
+  | 場面 (1 回の実行の `save` の数) | `yield()` なし | `yield()` あり | `withContext(Dispatchers.IO)` |
+  |---|---|---|---|
+  | ロックが空き (200) | 183、183、173 | 0、0、0 | 180、187、185 |
+  | ロック待ち (200) | 0、0、0 | 0、0、0 | 0、0、0 |
+
+  - 作り直したデータベースの最初の `save` (各回 150) は、`prepare` と `step` のどちらも、`yield()` なしと `withContext` ではすべて呼び出し元のスレッド、`yield()` ありでは呼び出し元のスレッドが 0 でした。
+  - 続けて呼ぶ場面の `yield()` ありでは、3 回の実行のすべてで、50 回とも `load` が最後の値を返し、INSERT の順は呼んだ順でした。呼び出し元のスレッドで実行された INSERT は 0 でした。
+  - 続けて呼ぶ場面のほかの 2 つの形では、呼び出し元のスレッドで実行された INSERT の `step` は、各回 5000 件のうち、`yield()` なしが 100、96、95 件、`withContext(Dispatchers.IO)` が 91、93、88 件でした (3 回の値です)。どちらの形も、3 回の実行のすべてで、50 回とも `load` が最後の値を返し、INSERT の順は呼んだ順でした。
+- 確かめていないこと: 端末やエミュレータ、`Dispatchers.Main` からの呼び出し、ファイルのデータベース、`load` より先に `save` がデータベースを開く場合、`SQLiteDriver.open` とトランザクションの `BEGIN`、`END` を呼ぶスレッド。
+
+資料の原文は、次のとおりです。
+
+- kotlinx.coroutines の `yield` (https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines/yield.html):
+  - "Suspends this coroutine and immediately schedules it for further execution."
+  - "Note: if there is only a single coroutine executing on the current dispatcher, it is possible that yield will not actually suspend."
+  - カスタムの `CoroutineDispatcher` について: "this function checks CoroutineDispatcher.isDispatchNeeded and then invokes CoroutineDispatcher.dispatch regardless of the result; no way is provided to change this behavior."
+- kotlinx.coroutines の `CoroutineStart.UNDISPATCHED` (https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines/-coroutine-start/-u-n-d-i-s-p-a-t-c-h-e-d/):
+  - "Immediately executes the coroutine until its first suspension point _in the current thread_."
+  - "Resumptions from later suspensions will properly use the actual dispatcher from the coroutine's context."
+
+上の `yield` の資料の、実際には中断しないことがあるという注と、測定の結果の関係は、次のとおりです。
+
+- 測定: `Dispatchers.IO` の scope で、`yield()` ありの `save` の INSERT が呼び出し元のスレッドで実行された記録はありませんでした。
+- バイトコード: kotlinx.coroutines 1.11.0 の jar を `javap` で読みました。
+  - `yield` は、継続が `DispatchedContinuation` のとき、`CoroutineDispatcher.isDispatchNeeded` が true なら `dispatchYield` を呼んで中断します。
+  - `CoroutineDispatcher.isDispatchNeeded` は、true を返します。
+  - `Dispatchers.IO` の実装 (`DefaultIoScheduler` と、その親の `ExecutorCoroutineDispatcher`、`UnlimitedIoScheduler`) に、`isDispatchNeeded` の上書きはありません。
+- 確かめていないこと: `Dispatchers.IO` のほかのディスパッチャーの scope。
 
 ## 処理を動かす scope の選び方
 
