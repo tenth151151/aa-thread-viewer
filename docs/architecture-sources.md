@@ -3,11 +3,11 @@
 Android の設計の決まり (`.claude/rules/architecture.md`、`architecture-ui.md`、`architecture-data.md`、`architecture-test.md`) の根拠にした資料の一覧です。
 
 - Guide to app architecture (図の矢印は依存を表し、domain 層はデータ層に依存すること): https://developer.android.com/topic/architecture
-- Architecture recommendations: https://developer.android.com/topic/architecture/recommendations
+- Architecture recommendations (ViewModel が操作の suspend 関数を `viewModelScope` で呼ぶこと): https://developer.android.com/topic/architecture/recommendations
 - UI layer: https://developer.android.com/topic/architecture/ui-layer
 - UI events: https://developer.android.com/topic/architecture/ui-layer/events
 - State holders and UI state: https://developer.android.com/topic/architecture/ui-layer/stateholders
-- State production (`initialize` の例が 2 回目の呼び出しを先頭で断ること、`init` やコンストラクタで非同期の処理を始めないという警告、出力を受け取る側が来るまで待って始める勧め、5 秒以上かかる要求に `viewModelScope` を使わない勧め): https://developer.android.com/topic/architecture/ui-layer/state-production
+- State production (`initialize` の例が 2 回目の呼び出しを先頭で断ること、`init` やコンストラクタで非同期の処理を始めないという警告、出力を受け取る側が来るまで待って始める勧め、5 秒以上かかる要求に `viewModelScope` を使わない勧め、利用者の操作による削除を `viewModelScope` で呼ぶ例): https://developer.android.com/topic/architecture/ui-layer/state-production
 - Room でのデータの保存の codelab (保存ボタンの `enabled` と ViewModel の `saveItem()` の両方で入力を確かめること): https://developer.android.com/codelabs/basic-android-kotlin-compose-persisting-data-room
 - Data layer (処理をするクラスが main-safe にすること、Room の suspend のメソッドが main-safe な API の例であること、操作の種類ごとの寿命): https://developer.android.com/topic/architecture/data-layer
 - Background tasks overview (アプリが裏にある間は続けなくてよい処理には、非同期の処理を使うこと): https://developer.android.com/develop/background-work/background-tasks
@@ -22,7 +22,7 @@ Android の設計の決まり (`.claude/rules/architecture.md`、`architecture-u
 - Compose の状態のホイスティング (ビジネスロジックが読み書きする UI 要素の状態を state holder に上げる): https://developer.android.com/develop/ui/compose/state-hoisting
 - Hilt の基本 (@Provides、qualifier、@ApplicationContext): https://developer.android.com/training/dependency-injection/hilt-android
 - Flow のテスト (`stateIn` と `backgroundScope`): https://developer.android.com/kotlin/flow/test
-- Coroutines のベストプラクティス (ディスパッチャーの注入と main-safe): https://developer.android.com/kotlin/coroutines/coroutines-best-practices
+- Coroutines のベストプラクティス (ディスパッチャーの注入と main-safe、画面を離れても終える処理を外の scope で起こす例): https://developer.android.com/kotlin/coroutines/coroutines-best-practices
 - コルーチンのテスト (`StandardTestDispatcher` と `advanceUntilIdle`): https://developer.android.com/kotlin/coroutines/test
 - kotlinx.coroutines の `Mutex.lock` (待つ側を先入れ先出しで再開すること): https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines.sync/-mutex/lock.html
 - Navigation 3 のはじめかた: https://developer.android.com/guide/navigation/navigation-3/get-started
@@ -48,7 +48,9 @@ Android の設計の決まり (`.claude/rules/architecture.md`、`architecture-u
 - architecture-samples の `TasksViewModel` (一覧の Flow の例外の扱いと、`refresh()` が更新中の 2 回目の更新を断っていないこと): https://github.com/android/architecture-samples/blob/main/app/src/main/java/com/example/android/architecture/blueprints/todoapp/tasks/TasksViewModel.kt
 - architecture-samples の `data` のパッケージ (Repository と外に見せる型を `data/` に、データ源を `data/source/local` と `data/source/network` に置く分け方): https://github.com/android/architecture-samples/tree/main/app/src/main/java/com/example/android/architecture/blueprints/todoapp/data
 - Now in Android の `OfflineFirstTopicsRepository.kt` (DAO の呼び出しでスレッドを切り替えないこと): https://github.com/android/nowinandroid/blob/main/core/data/src/main/kotlin/com/google/samples/apps/nowinandroid/core/data/repository/OfflineFirstTopicsRepository.kt
-- architecture-samples の `DefaultTaskRepository.kt` (DAO の呼び出しのスレッドの切り替えが、関数ごとに違うこと): https://github.com/android/architecture-samples/blob/main/app/src/main/java/com/example/android/architecture/blueprints/todoapp/data/DefaultTaskRepository.kt
+- architecture-samples の `TaskDetailViewModel.kt` (`deleteTask` を `viewModelScope` から呼ぶこと): https://github.com/android/architecture-samples/blob/main/app/src/main/java/com/example/android/architecture/blueprints/todoapp/taskdetail/TaskDetailViewModel.kt
+- Now in Android の `BookmarksViewModel.kt` (ブックマークを外す操作を `viewModelScope` から呼ぶこと): https://github.com/android/nowinandroid/blob/main/feature/bookmarks/impl/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/bookmarks/impl/BookmarksViewModel.kt
+- architecture-samples の `DefaultTaskRepository.kt` (DAO の呼び出しのスレッドの切り替えが、関数ごとに違うこと、`deleteTask` が suspend の関数で、application の scope はネットワークへの送信に使うこと): https://github.com/android/architecture-samples/blob/main/app/src/main/java/com/example/android/architecture/blueprints/todoapp/data/DefaultTaskRepository.kt
 - Now in Android の `SyncUtilities.kt` (`suspendRunCatching`): https://github.com/android/nowinandroid/blob/main/core/data/src/main/kotlin/com/google/samples/apps/nowinandroid/core/data/SyncUtilities.kt
 - ログに機密の情報を出すことのリスク (debug でないビルドでは logcat への出力を無害化すること): https://developer.android.com/privacy-and-security/risks/log-info-disclosure
 - `android.util.Log` のリファレンス: https://developer.android.com/reference/android/util/Log
