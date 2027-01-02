@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.yield
 import javax.inject.Inject
 
 class DefaultReadingPositionRepository
@@ -53,6 +54,8 @@ class DefaultReadingPositionRepository
                 // 呼び出し側に返せないので、想定していない例外は、ここで受けてログに残すだけにする。
                 errorLog.recoverUnknownError("読んだ位置の保存", onUnknownError = {}) {
                     mutex.withLock {
+                        // 順番を取ったあとで、書き込みを呼び出し元のスレッドの外に移す。scope と同じディスパッチャーへの `withContext` では移るとは限らない。
+                        yield()
                         try {
                             store.save(boardUrl, threadKey, position)
                         } catch (_: SQLiteException) {
