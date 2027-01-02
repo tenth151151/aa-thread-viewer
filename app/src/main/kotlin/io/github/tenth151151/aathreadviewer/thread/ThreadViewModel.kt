@@ -16,8 +16,10 @@ import io.github.tenth151151.aathreadviewer.data.ThreadRepository
 import io.github.tenth151151.aathreadviewer.log.UnknownErrorLog
 import io.github.tenth151151.aathreadviewer.log.recoverUnknownError
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -31,7 +33,19 @@ class ThreadViewModel
         private val errorLog: UnknownErrorLog,
     ) : ViewModel() {
         private val _uiState = MutableStateFlow<ThreadUiState>(ThreadUiState.Loading)
-        val uiState: StateFlow<ThreadUiState> = _uiState.asStateFlow()
+
+        // 最初の読み込みを始めたか。
+        private var loadStarted = false
+
+        /**
+         * 画面の状態。この ViewModel を作ってから初めて集め始めたときに、最初の読み込みを始める。
+         * 読み込みは 1 回だけで、失敗しても、集め直したときにやり直さない。読み込みと更新は、集める側がいなくなっても止めない。
+         * 集める側がいないと (いなくなって 5 秒 (`WhileSubscribed(5_000)`) を超えると)、`value` が中の状態に追い付かないことがある。
+         */
+        val uiState: StateFlow<ThreadUiState> =
+            _uiState
+                .onStart { startInitialLoad() }
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ThreadUiState.Loading)
 
         // 記録を読めなかった画面では false にし、前の記録があれば上書きしないように、この ViewModel が生きている間は保存しない。
         // 作り直された ViewModel は記録を読み直すので、SavedStateHandle には残さない。
@@ -49,7 +63,11 @@ class ThreadViewModel
         /** 更新の操作を受けられる読む元か。読む元は途中で変わらないので、UI state には入れない。 */
         val canUpdate: Boolean = source is ThreadSource.BoardThread
 
-        init {
+        // 最初の読み込みを始める。2 回目からは何もしない。
+        // 集める側がいなくなっても取り消されないように、集めるコルーチンの子ではなく、`viewModelScope` で起こす。
+        private fun startInitialLoad() {
+            if (loadStarted) return
+            loadStarted = true
             viewModelScope.launch {
                 errorLog.recoverUnknownError(
                     "スレッドの読み込み",

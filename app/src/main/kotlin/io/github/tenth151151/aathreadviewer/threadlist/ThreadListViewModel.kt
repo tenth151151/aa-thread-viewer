@@ -64,15 +64,22 @@ class ThreadListViewModel
         // 取り直しを始めるたびに増やす。失敗して終わった補助の Flow は、これを待って集め直す。
         private val refreshes = MutableStateFlow(0)
 
+        // 最初の読み込みを始めたか。
+        private var loadStarted = false
+
         /**
          * 中の状態に、保存済みのスレッドのキーと、板の記録と、不明な問題の知らせを足したもの。どれも [ThreadListUiState.Loaded] のときだけ入る。
          * キーと記録が届くまでは、[ThreadListUiState.Loading] のままにする。記録が変わっても、過去ログは集め直さない。
          * 集めている間は、保存済みのキーが変わるか一覧が書き換わるたびに、過去ログを集め直すかを見直す ([refreshPastLogs])。
          * キーか記録で想定していない例外が出たときは、空として扱い ([auxiliary])、空のキーは過去ログの集め直しに使わない。
          * 読み直すのは、取り直したときと、集める側がいなくなって 5 秒 (`WhileSubscribed(5_000)`) を超えたあとに集め始めたときである。
+         *
+         * 一覧の最初の読み込みは、この ViewModel を作ってから初めて集め始めたときに始める。1 回だけで、失敗しても、集め直したときにやり直さない。
+         * 読み込みと取り直しは、集める側がいなくなっても止めない。
          */
         val uiState: StateFlow<ThreadListUiState> =
             channelFlow {
+                startInitialLoad()
                 // 読めなかった過去ログは、集め始めたときに読み直す。
                 if (pastLogsFailed) pastLogsBasis = null
                 // 画面の印に使うキー。読めなかったときは空の集合。
@@ -113,7 +120,11 @@ class ThreadListViewModel
                 }.collect { send(it) }
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ThreadListUiState.Loading)
 
-        init {
+        // 最初の読み込みを始める。2 回目からは何もしない。
+        // 集める側がいなくなっても取り消されないように、集めるコルーチンの子ではなく、`viewModelScope` で起こす。
+        private fun startInitialLoad() {
+            if (loadStarted) return
+            loadStarted = true
             viewModelScope.launch {
                 errorLog.recoverUnknownError(
                     "スレッド一覧の読み込み",

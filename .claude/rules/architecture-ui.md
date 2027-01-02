@@ -41,10 +41,12 @@ MVVM + UDF (単方向データフロー) で作ります。
 ### UI state の公開
 
 - ViewModel は `StateFlow<XxxUiState>` で UI state を公開します。
-  - データ層から `Flow` で来るデータを UI state に含めるときは、`stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), <初期値>)` で `StateFlow` にして公開します。データ層の `Flow` がないときは、`MutableStateFlow` を読み取り専用の `StateFlow` として公開してかまいません。公式の Architecture recommendations のページに沿う形です。
+  - データ層から `Flow` で来るデータを UI state に含めるときは、`stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), <初期値>)` で `StateFlow` にして公開します。データ層の `Flow` がないときは、`MutableStateFlow` を読み取り専用の `StateFlow` として公開してかまいません。公式の Architecture recommendations のページに沿う形です。ただし、画面を開いたときに読み込みを始める ViewModel は、データ層の `Flow` がなくても、下の読み込みを始める場所の決まりのために `stateIn` にします。
   - `WhileSubscribed(5_000)` の 5000 ミリ秒は、公式の例に合わせた値です。変える理由が出るまで変えません。
   - `ThreadListViewModel` の `uiState` が、中の状態とデータ層の `Flow` を `combine` して `stateIn` する例です。
   - `SavedStateHandle` から戻した状態があるときは、`stateIn` の初期値に、中の状態 (`MutableStateFlow`) の値を渡します。集める前の値にも出すためです (例は `BoardListViewModel`)。
+  - ViewModel の `init` とコンストラクタでは、非同期の処理を始めません。作り終える前のオブジェクトを、非同期の処理が読み書きするおそれがあるためです。
+  - 画面を開いたときに 1 回だけ行う読み込みは、`stateIn` の上流が集め始められたときに、始めた印を付けて `viewModelScope.launch` で始めます。上流の子にすると、集める側がいなくなって 5 秒を超えたときに取り消され、印がないと、戻ったときに読み直すためです。例は `ThreadListViewModel` と `ThreadViewModel` です。
   - 操作を断る確かめは、`uiState.value` でなく中の状態を見ます。集める側がいないと、`uiState.value` が古いことがあるためです。
   - 集める側がいなくなって 5 秒を超えたあとに読み直すときは、`Loading` に戻さず、前の状態を出したまま置き換えます。画面に戻るたびに、出ていたものが消えないようにするためです。
   - この形のテストの書き方は、`.claude/rules/architecture-test.md` の「テスト」の節の `StateFlow` の項と、`/tdd` スキルの「ViewModel のテスト」の節に従います。
