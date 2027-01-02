@@ -14,10 +14,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -45,8 +48,10 @@ class ThreadViewModelUnknownErrorTest {
 
     private fun runViewModelTest(block: suspend TestScope.() -> Unit) = runTest(testDispatcher, testBody = block)
 
+    // ViewModel を作り、uiState を集め続ける。`stateIn` の StateFlow は、集める側がいないと value が変わらないため。
     private fun TestScope.newViewModel(positions: FakeReadingPositionRepository = FakeReadingPositionRepository()): ThreadViewModel {
         val viewModel = ThreadViewModel(source, repository, positions, log)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         advanceUntilIdle()
         return viewModel
     }
@@ -112,6 +117,7 @@ class ThreadViewModelUnknownErrorTest {
             val viewModel = openedWithoutPosition(failingPositions(IllegalStateException("想定外")))
 
             viewModel.unknownErrorShown()
+            runCurrent()
 
             assertEquals(false, success(viewModel).unknownError)
         }
@@ -123,6 +129,7 @@ class ThreadViewModelUnknownErrorTest {
             val viewModel = openedWithoutPosition(positions)
 
             viewModel.update()
+            runCurrent()
 
             assertEquals(false, success(viewModel).unknownError)
             repository.updateResult.complete(Result.success(loaded))

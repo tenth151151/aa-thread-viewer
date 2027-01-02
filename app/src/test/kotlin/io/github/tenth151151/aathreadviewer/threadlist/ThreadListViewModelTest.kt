@@ -71,7 +71,7 @@ class ThreadListViewModelTest {
     }
 
     @Test
-    fun `作られたときに1回だけ、開いたときの読み込みを始め、終わるまでは読み込み中になる`() =
+    fun `集め始めたときに1回だけ、開いたときの読み込みを始め、終わるまでは読み込み中になる`() =
         runViewModelTest {
             val repository = FakeThreadListRepository()
             val viewModel = newViewModel(repository)
@@ -1174,6 +1174,115 @@ class ThreadListViewModelTest {
                 ThreadListUiState.Loaded(first, pastLogs = listOf(items5), savedThreadKeys = setOf("5")),
                 viewModel.uiState.value,
             )
+        }
+
+    // --- 読み込みを始める時期 ---
+
+    @Test
+    fun `集め始めるまで、開いたときの読み込みを始めない`() =
+        runViewModelTest {
+            val repository = FakeThreadListRepository()
+            val viewModel = ThreadListViewModel(boardUrl, repository, FakeReadingPositionRepository(), FakeUnknownErrorLog())
+            advanceUntilIdle()
+            assertEquals(0, repository.loads.size)
+
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+            advanceUntilIdle()
+
+            assertEquals(1, repository.loads.size)
+        }
+
+    // 最初の読み込みを [result] で終えてから、集める側が 5 秒を超えて離れ、集め直す。読み込みの回数と、集め直した側に届いた値を確かめる。
+    private fun TestScope.assertNotReloadedAfterRecollect(
+        result: ThreadListResult,
+        expected: ThreadListUiState,
+    ) {
+        val repository = FakeThreadListRepository()
+        val viewModel = ThreadListViewModel(boardUrl, repository, FakeReadingPositionRepository(), FakeUnknownErrorLog())
+        val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+        repository.loads
+            .single()
+            .result
+            .complete(result)
+        advanceUntilIdle()
+        collector.cancel()
+        advanceTimeBy(10_000)
+        runCurrent()
+
+        val states = collectStates(viewModel)
+        advanceUntilIdle()
+
+        assertEquals(1, repository.loads.size)
+        assertEquals(listOf(expected), states)
+    }
+
+    @Test
+    fun `読み込めたあと、5 秒を超えて離れて集め直しても、読み込み直さず、読み込み中に戻さない`() =
+        runViewModelTest {
+            assertNotReloadedAfterRecollect(ThreadListResult.Loaded(first), ThreadListUiState.Loaded(first))
+        }
+
+    @Test
+    fun `読み込みに失敗したあと、5 秒を超えて離れて集め直しても、読み込み直さず、読み込み中に戻さない`() =
+        runViewModelTest {
+            assertNotReloadedAfterRecollect(
+                ThreadListResult.Failed(ThreadListFailure.FetchFailed),
+                ThreadListUiState.LoadFailed(ThreadListFailure.FetchFailed),
+            )
+        }
+
+    @Test
+    fun `読み込みの途中で 5 秒を超えて離れても、読み込みを取り消さず、集め直すと結果を出す`() =
+        runViewModelTest {
+            val repository = FakeThreadListRepository()
+            val viewModel = ThreadListViewModel(boardUrl, repository, FakeReadingPositionRepository(), FakeUnknownErrorLog())
+            val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+            advanceUntilIdle()
+            collector.cancel()
+            advanceTimeBy(10_000)
+            runCurrent()
+
+            repository.loads
+                .single()
+                .result
+                .complete(ThreadListResult.Loaded(first))
+            advanceUntilIdle()
+            val states = collectStates(viewModel)
+            advanceUntilIdle()
+
+            assertEquals(1, repository.loads.size)
+            assertEquals(ThreadListUiState.Loaded(first), states.last())
+        }
+
+    @Test
+    fun `取り直しの途中で 5 秒を超えて離れても、取り直しを取り消さず、集め直すと結果を出す`() =
+        runViewModelTest {
+            val repository = FakeThreadListRepository()
+            val viewModel = ThreadListViewModel(boardUrl, repository, FakeReadingPositionRepository(), FakeUnknownErrorLog())
+            val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+            advanceUntilIdle()
+            repository.loads
+                .single()
+                .result
+                .complete(ThreadListResult.Loaded(first))
+            advanceUntilIdle()
+            viewModel.refresh()
+            advanceUntilIdle()
+            collector.cancel()
+            advanceTimeBy(10_000)
+            runCurrent()
+
+            repository.refreshes
+                .single()
+                .result
+                .complete(ThreadListResult.Loaded(second))
+            advanceUntilIdle()
+            val states = collectStates(viewModel)
+            advanceUntilIdle()
+
+            assertEquals(1, repository.refreshes.size)
+            assertEquals(ThreadListUiState.Loaded(second), states.last())
         }
 
     // --- 読んだ位置の記録 ---

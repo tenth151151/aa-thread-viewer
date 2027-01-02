@@ -7,7 +7,7 @@ Android の設計の決まり (`.claude/rules/architecture.md`、`architecture-u
 - UI layer: https://developer.android.com/topic/architecture/ui-layer
 - UI events: https://developer.android.com/topic/architecture/ui-layer/events
 - State holders and UI state: https://developer.android.com/topic/architecture/ui-layer/stateholders
-- State production (`initialize` の例が 2 回目の呼び出しを先頭で断ること): https://developer.android.com/topic/architecture/ui-layer/state-production
+- State production (`initialize` の例が 2 回目の呼び出しを先頭で断ること、`init` やコンストラクタで非同期の処理を始めないという警告、出力を受け取る側が来るまで待って始める勧め): https://developer.android.com/topic/architecture/ui-layer/state-production
 - Room でのデータの保存の codelab (保存ボタンの `enabled` と ViewModel の `saveItem()` の両方で入力を確かめること): https://developer.android.com/codelabs/basic-android-kotlin-compose-persisting-data-room
 - Data layer: https://developer.android.com/topic/architecture/data-layer
 - Domain layer: https://developer.android.com/topic/architecture/domain-layer
