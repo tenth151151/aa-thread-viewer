@@ -13,7 +13,36 @@ Coroutines のベストプラクティス (https://developer.android.com/kotlin/
 - ディスパッチャーをコンストラクタで受け取り、`Dispatchers.IO` などを直接書かない決まりの根拠: 公式のページが、`Dispatchers` を直接書かず、アプリではディスパッチャーを注入するよう求めています。
 - ディスパッチャーの引数に既定値を付けない決まりについて: 公式のページの例は、既定値 (`Dispatchers.Default`) を付けていますが、ページに既定値の理由の説明はありません。
 - `DispatchersModule` で渡すディスパッチャーの使い分け (ブロッキングの I/O をするなら `Dispatchers.IO`、CPU の処理だけなら `Dispatchers.Default`、両方なら `Dispatchers.IO`) は、公式のページがはっきり書いているものではなく、公式の例に合わせた本プロジェクトの決まりです。
-- `RoomBoardStore` は自分でスレッドを切り替えない決まりについて: Room の DAO が main-safe だと明記した公式の文は、見つかっていません。
+- Room の DAO を呼ぶだけのデータ源は自分でスレッドを切り替えない決まりの根拠。Data layer (https://developer.android.com/topic/architecture/data-layer) の「Threading」の見出しの下は、Room の suspend のメソッドの呼び出しを、main-safe な API の例に挙げています: "Note that most data sources already provide main-safe APIs like the suspend method calls provided by Room, Retrofit or Ktor."
+- 同じ決まりの根拠。Room 3 の `RoomDatabase.Builder` のリファレンス (https://developer.android.com/reference/kotlin/androidx/room3/RoomDatabase.Builder) の `setQueryCoroutineContext`: "Sets the CoroutineContext that will be used to execute all asynchronous queries and tasks, such as Flow emissions and InvalidationTracker notifications."
+- 公式の例。Now in Android の `OfflineFirstTopicsRepository.kt` (https://github.com/android/nowinandroid/blob/main/core/data/src/main/kotlin/com/google/samples/apps/nowinandroid/core/data/repository/OfflineFirstTopicsRepository.kt、main ブランチを読んだもの) は、ディスパッチャーを受け取らず、DAO の呼び出しに `withContext` も `flowOn` も付けていません。architecture-samples の `DefaultTaskRepository.kt` (https://github.com/android/architecture-samples/blob/main/app/src/main/java/com/example/android/architecture/blueprints/todoapp/data/DefaultTaskRepository.kt、main ブランチを読んだもの) は、DAO の呼び出しに切り替えを付ける関数と付けない関数があります。
+
+## Room の DAO が動くディスパッチャー
+
+- 確かめたこと: `ReadingPositionDao` の `find`、`upsert`、`observeByBoard` の SQL が、呼び出し側のスレッドではなく、`setQueryCoroutineContext` に渡したディスパッチャーで実行されるか。
+- 版と環境: Room 3.0.3、`androidx.sqlite` 2.7.1 (`sqlite-bundled-jvm`)、kotlinx.coroutines 1.11.0、Kotlin 2.5.0、AGP 9.5.3、JDK 25.0.3。開発用のコンテナの JVM の単体テスト (`testDebugUnitTest`)。
+- やり方と回数: 使い捨てのテストで、`BundledSQLiteDriver` を包み、`reading_positions` を含む SQL の `prepare` と `step` を呼んだスレッドを記録しました。名前を付けた単一スレッドのディスパッチャーを `setQueryCoroutineContext` に渡し、別の単一スレッドから DAO を呼びました。メモリ上のデータベースとファイルのデータベースで、データベースを開く最初の `find`、`upsert` と `find` を各 100 回、`observeByBoard` の最初の値と `upsert` 1 回のあとの値を見ました。テストは 3 回実行しました。対照として、`setQueryCoroutineContext` を呼ばないメモリ上のデータベースでも、同じ操作をしました。
+- 結果: 3 回とも、記録した `prepare` と `step` は、すべて渡したディスパッチャーのスレッドでした。呼び出し側のスレッドの記録はありませんでした。対照では、`DefaultDispatcher-worker` のスレッドでした。
+- 確かめていないこと: 端末やエミュレータ、`BoardDao`、`@Transaction` の関数、`SQLiteDriver.open` を呼ぶスレッド。
+
+### `UNDISPATCHED` で起こしたコルーチンから呼ぶとき
+
+- 確かめたこと: `DefaultReadingPositionRepository.save` の INSERT と、`load` の SELECT が実行されるスレッド。
+- 版と環境: 上の記録と同じです。
+- やり方: 使い捨てのテストで、本物の `DefaultReadingPositionRepository` と `RoomReadingPositionStore`、メモリ上の `BoardDatabase` を使い、`reading_positions` を含む SQL の `step` を呼んだスレッドを記録しました。scope と `setQueryCoroutineContext` の両方に `Dispatchers.IO` を渡し、先に `load` を 1 回呼んでから、名前を付けた単一スレッドで `save` と `load` を交互に 5 回ずつ呼びました。同じスレッドから `Dispatchers.IO` の scope で `UNDISPATCHED` のコルーチンを起こし、その中の `withContext(Dispatchers.IO)` のスレッドも見ました。対照として、scope だけを `Dispatchers.Default` にしました。
+- 回数: テストを 6 回実行しました (`save` と `load` は、条件ごとに各 30 回です)。
+- 結果: `save` の INSERT は、30 回のうち 29 回が呼び出し元のスレッドで、残りの 1 回は `DefaultDispatcher-worker` のスレッドでした。`load` の SELECT は、30 回とも `DefaultDispatcher-worker` のスレッドでした。`withContext` の中は、呼び出し元のスレッドでした。対照では、`save` の INSERT が呼び出し元のスレッドで実行された記録はありませんでした。
+- 確かめていないこと: 端末やエミュレータ、`Dispatchers.Main` からの呼び出し、ファイルのデータベース、ロックを待つときの `save`、残りの 1 回が呼び出し元のスレッドにならなかった理由。
+
+## 処理を動かす scope の選び方
+
+対象の決まりは、次の順に当てはめて scope を選ぶことです。アプリが終了しても終える必要がある処理と、画面を閉じている間も定期的に動かす処理は、WorkManager を候補にします。そのほかで、画面を閉じても終えたい処理は `@ApplicationScope`、画面を閉じたら要らなくなる処理は `viewModelScope` で動かします。
+
+- Data layer (https://developer.android.com/topic/architecture/data-layer) の「Types of data operations」の見出しの下: "UI-oriented operations are only relevant when the user is on a specific screen," / "App-oriented operations are relevant as long as the app is open." / "Business-oriented operations cannot be canceled."
+- State production (https://developer.android.com/topic/architecture/ui-layer/state-production) の「Mutating the UI state from asynchronous calls」の見出しの下: "Don't use the `viewModelScope` to run requests that last for 5 seconds or more. Instead, enqueue them as deferred or long-running work with WorkManager."
+- Background tasks overview (https://developer.android.com/develop/background-work/background-tasks): "If the task does not need to continue running while the app is in the background, you should use asynchronous work."
+- Task scheduling (https://developer.android.com/develop/background-work/background-tasks/persistent) の「Use WorkManager for reliable work」の見出しの下: "WorkManager is intended for work that is required to run reliably even if the user navigates off a screen, the app exits, or the device restarts. For example:" と、その下の例の 1 つ "Periodically syncing application data with a server."
+- 画面を閉じたら要らない処理を、5 秒を超えても `viewModelScope` で動かすのは、State production のページの勧めと違う、本プロジェクトの決まりです。dat の取得は、呼び出しごとのタイムアウトが 120 秒です (`DefaultThreadRepository` の `FETCH_TIMEOUT`)。
 
 ## Hilt で渡すクラス
 

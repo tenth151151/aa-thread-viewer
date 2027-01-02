@@ -119,6 +119,7 @@ fun XxxContent(
 - ViewModel に `Activity`、`Context`、`Resources` を渡しません。ViewModel で `Context` が要りそうなときは、置き場所の層が正しいかを見直します。
 - ViewModel から UI にイベントを送りません。イベントは ViewModel で処理し、結果を UI state の更新として反映します。
 - ViewModel は、データ層とのやり取りに Kotlin の Flow と、`viewModelScope` で呼ぶ suspend 関数を使います。
+- 処理を動かす scope の選び方は、`.claude/rules/architecture-data.md` の「画面より長く続ける処理」の節にあります (自動では読み込まれないときは、Read で読みます)。
 
 ## スレッドの読んだ位置
 

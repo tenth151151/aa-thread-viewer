@@ -17,10 +17,11 @@ paths:
 - `DispatchersModule` で渡すディスパッチャーは、ブロッキングの I/O をするなら `Dispatchers.IO`、CPU の処理だけなら `Dispatchers.Default`、両方を 1 つの流れでするなら `Dispatchers.IO` にします。この使い分けは、公式の例に合わせた本プロジェクトの決まりです。
 - データ源と、それを使う Repository が、どちらもブロッキングの処理を含むときは、両方が自分で切り替えます (`ContentResolverDatSource` と `DefaultThreadRepository`)。両方に同じ `Dispatchers.IO` を渡します。解析はデータ源の `read` に渡すブロックの中で動くので、Repository に別のディスパッチャーを渡しても、解析のスレッドは変わりません。
 - ViewModel は対象外です (`.claude/rules/architecture-ui.md` の「ViewModel の DI」の節)。
-- 例外は、Room の DAO を使う `RoomBoardStore` だけです。ほかのクラスには広げません。Room の DAO は、データベースの `setQueryCoroutineContext` に渡したディスパッチャーで動くので (`DatabaseModule`)、`RoomBoardStore` は自分で切り替えません。この配線を確かめる JVM のテストは、今はありません。
+- Room の DAO を呼ぶだけのデータ源 (`RoomBoardStore`、`RoomReadingPositionStore`) は、自分で切り替えません。DAO の問い合わせは、データベースの `setQueryCoroutineContext` に渡したディスパッチャーで動くためです (`DatabaseModule`。次の項の場合を除きます)。DAO の呼び出しと軽い詰め替えのほかに、ブロッキングの処理や重い CPU の処理を足すときは、この節のほかの決まりのとおり、自分で切り替えます。この配線を確かめる JVM のテストは、今はありません。
+- `CoroutineStart.UNDISPATCHED` で起こしたコルーチンは、最初に中断するまで、呼び出し元のスレッドで動きます。scope と同じディスパッチャーへの `withContext` も、scope と同じディスパッチャーを渡した Room の DAO の呼び出しも、別のスレッドに移すとは限らないので、ブロッキングの処理が呼び出し元 (メインスレッドのこともある) で動くことがあります。今の `DefaultReadingPositionRepository.save` の保存の問い合わせは、これに当たります。新しいコードでは、この形でブロッキングの処理を呼びません。
 - JVM でテストするクラスは、渡したディスパッチャーで処理が動くことを、テストで確かめます。書き方は、`/tdd` スキルの「ディスパッチャーを受け取るクラスのテスト」の節にあります。
 
-(確かめた記録: `docs/verification/threading.md` の「main-safe にする責任」と「ディスパッチャーの注入」の節)
+(確かめた記録: `docs/verification/threading.md` の「main-safe にする責任」と「ディスパッチャーの注入」と「Room の DAO が動くディスパッチャー」の節)
 
 ## Repository とデータ源の例外の扱い
 
@@ -62,9 +63,16 @@ paths:
 
 ### 画面より長く続ける処理
 
-- 呼び出し側のコルーチンが取り消されても終える処理は、Repository が、qualifier `@ApplicationScope` の `CoroutineScope` をコンストラクタで受け取って起こします。Repository は自分で scope を作りません。
+処理を動かす scope は、次の基準を上から順に当てはめて選びます。画面を閉じても取得を続けるなど、求めることが変わったら、この基準で選び直します。
+
+- アプリが終了しても終える必要がある処理と、画面を閉じている間も定期的に動かす処理は、WorkManager を候補にし、先にユーザーに相談します。
+- そのほかで、画面を閉じても (呼び出し側のコルーチンが取り消されても) 終えたい処理は、Repository が、qualifier `@ApplicationScope` の `CoroutineScope` をコンストラクタで受け取って起こします。Repository は自分で scope を作りません。
+- 画面を閉じたら要らなくなる処理は、5 秒を超えることがあっても `viewModelScope` で動かします。公式の State production のページは、5 秒以上かかる要求には `viewModelScope` でなく WorkManager を使うよう勧めていますが、閉じたら要らない処理を WorkManager で最後まで動かす必要はないためです。今の dat の取得は、これに当たります。
+
+`@ApplicationScope` の処理には、次の決まりがあります。
+
 - scope は `di/CoroutineScopeModule` の `@Singleton` の `@Provides` で渡し、引数に既定値を付けません。
 - 呼んだ順に保存と読み出しをするために Repository のインスタンスで順番を保つときは、`di/DataModule` の束縛に `@Singleton` を付けます。インスタンスが分かれると、順番が保たれないためです (例は `DefaultReadingPositionRepository`)。
 - 読んだ位置の保存に、タイマーは使いません。画面より長く生きる場所で保存を遅らせると、板を消したあとに記録が書かれるおそれがあるためです。
 
-(確かめた記録: `docs/verification/threading.md` の「Room のデータベースと scope」の節)
+(確かめた記録: `docs/verification/threading.md` の「Room のデータベースと scope」と「処理を動かす scope の選び方」の節)

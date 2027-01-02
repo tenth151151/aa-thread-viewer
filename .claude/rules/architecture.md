@@ -21,13 +21,18 @@ architecture のルールは 4 つに分かれていて、触るファイルに�
 
 ## 層
 
+設計は、Android の公式ガイド (Guide to app architecture) を正にします。クリーンアーキテクチャから取り入れるのは、下の層が画面に依存しないという考え方だけです。domain 層とデータ層の依存の向きは、公式ガイドに従い、domain 層がデータ層に依存する形にします。公式の勧めとの違いを書いた決まりは、その決まりに従います。
+
 UI 層とデータ層の 2 層で作ります。
 
 - データは、Repository を通して公開します。データ源が 1 つだけでも、Repository を作ります。
 - UI 層 (Composable、ViewModel) は、データベース、DataStore、SharedPreferences、Firebase の API などのデータ源を直接使いません。
+- `data/` と `dat/` は、画面のパッケージ (機能のパッケージ、ルートのパッケージ、`ui/`) に依存しません。
 - domain 層 (UseCase) は、必要になるまで作りません。足すのは、次のどちらかのときです。
   - 複数の ViewModel で、データ層とやり取りする同じロジックを使うとき。
   - ViewModel のロジックが複雑になったとき。
+
+(確かめた記録: `docs/verification/architecture-direction.md` の「公式ガイドの依存の向き」の節)
 
 スレッドを塞ぐ処理 (ブロッキングの I/O、重い CPU の処理) をする suspend 関数を持つクラスは、層を問わず、`.claude/rules/architecture-data.md` の「スレッドの切り替え」の節に従います。`data/` などの外でそのクラスを書くときは、`architecture-data.md` は自動では読み込まれないので、Read で読みます。
 

@@ -36,7 +36,6 @@ Fake を使います。
 ### Room のテスト
 
 - `BoardDao` と `RoomBoardStore` と `RoomReadingPositionStore` は、メモリ上の本物の Room のデータベースで確かめます。
-  - `RoomReadingPositionStore` のディスパッチャーの切り替えだけは、Room を使わない DAO を渡して確かめます。Room の問い合わせは Room のディスパッチャーで中断するので、呼び出しが未完了かどうかでは区別できないためです。
   - `RoomBoardStore` の読み取りの失敗だけは、`RoomBoardStoreReadFailureTest` で、`TemporaryFolder` のファイルのデータベースを使います。
 - DAO のテストは、`testImplementation` の `androidx.sqlite:sqlite-bundled-jvm` と、`Context` を使わない `Room.inMemoryDatabaseBuilder<T>()` に `setDriver(BundledSQLiteDriver())` を渡して、JVM で動かします。`sqlite-bundled` のままだと `UnsatisfiedLinkError` になります (Room 3.0.3、`androidx.sqlite` 2.7.1)。
 - 移行は、`BoardDatabaseMigrationTest` で確かめます。`app/schemas/` の古い版の JSON の SQL でファイルのデータベースを作り、`Context` を使わない `Room.databaseBuilder<BoardDatabase>(パス)` で開きます。端末での移行は、このテストでは確かめられません。

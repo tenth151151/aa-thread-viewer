@@ -2,26 +2,16 @@ package io.github.tenth151151.aathreadviewer.data.source.database
 
 import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
-import io.github.tenth151151.aathreadviewer.data.ManualDispatcher
 import io.github.tenth151151.aathreadviewer.data.ReadingPosition
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.async
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.produceIn
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 
-@OptIn(ExperimentalCoroutinesApi::class)
 class RoomReadingPositionStoreTest {
     private lateinit var database: BoardDatabase
 
@@ -39,7 +29,7 @@ class RoomReadingPositionStoreTest {
         database.close()
     }
 
-    private fun TestScope.store() = RoomReadingPositionStore(database.readingPositionDao(), StandardTestDispatcher(testScheduler))
+    private fun store() = RoomReadingPositionStore(database.readingPositionDao())
 
     @Test
     fun `記録がないスレッドは、nullを返す`() =
@@ -115,79 +105,6 @@ class RoomReadingPositionStoreTest {
             assertEquals(emptyMap<String, ReadingPosition>(), values.receive())
             values.cancel()
         }
-
-    @Test
-    fun `板の記録の読み出しは、渡されたディスパッチャーで行う`() =
-        runTest {
-            val dao = RecordingDao()
-            val dispatcher = ManualDispatcher()
-            val store = RoomReadingPositionStore(dao, dispatcher)
-
-            val observing = async { store.observeByBoard(BOARD_URL).first() }
-            advanceUntilIdle()
-            try {
-                assertFalse(observing.isCompleted)
-                assertEquals(emptyList<String>(), dao.calls)
-            } finally {
-                dispatcher.runAll()
-            }
-            advanceUntilIdle()
-
-            assertEquals(emptyMap<String, ReadingPosition>(), observing.await())
-            assertEquals(listOf("observeByBoard"), dao.calls)
-        }
-
-    @Test
-    fun `読み書きは、渡されたディスパッチャーに切り替えてから行う`() =
-        runTest {
-            // Room の問い合わせは別のディスパッチャーで中断するので、Room を使わない DAO で、呼んだかを確かめる。
-            val dao = RecordingDao()
-            val dispatcher = ManualDispatcher()
-            val store = RoomReadingPositionStore(dao, dispatcher)
-
-            val saving = async { store.save(BOARD_URL, "100", ReadingPosition(lastViewed = 3, readUpTo = 10)) }
-            advanceUntilIdle()
-            try {
-                assertEquals(emptyList<String>(), dao.calls)
-            } finally {
-                dispatcher.runAll()
-            }
-            advanceUntilIdle()
-            saving.await()
-
-            val finding = async { store.find(BOARD_URL, "100") }
-            advanceUntilIdle()
-            try {
-                assertEquals(listOf("upsert"), dao.calls)
-            } finally {
-                dispatcher.runAll()
-            }
-            advanceUntilIdle()
-            assertNull(finding.await())
-            assertEquals(listOf("upsert", "find"), dao.calls)
-        }
-
-    private class RecordingDao : ReadingPositionDao {
-        val calls = mutableListOf<String>()
-
-        override suspend fun find(
-            boardUrl: String,
-            threadKey: String,
-        ): ReadingPositionEntity? {
-            calls += "find"
-            return null
-        }
-
-        override suspend fun upsert(position: ReadingPositionEntity) {
-            calls += "upsert"
-        }
-
-        override fun observeByBoard(boardUrl: String): Flow<List<ReadingPositionEntity>> =
-            flow {
-                calls += "observeByBoard"
-                emit(emptyList())
-            }
-    }
 
     private companion object {
         const val BOARD_URL = "https://example.com/a/"
